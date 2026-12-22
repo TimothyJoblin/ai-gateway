@@ -27,6 +27,37 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16))
 
+  apps/admin-api:
+    dependencies:
+      '@aws-sdk/client-dynamodb':
+        specifier: ^3.1194.0
+        version: 3.1194.0
+      '@gateway/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@gateway/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      '@hono/aws-lambda':
+        specifier: ^1.0.3
+        version: 1.0.3(hono@5.0.4)
+      hono:
+        specifier: ^5.0.4
+        version: 5.0.4
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^1.23.0
+        version: 1.23.0(zod@4.6.7)
+      '@aws-sdk/client-cognito-identity-provider':
+        specifier: ^3.1194.0
+        version: 3.1194.0
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+
   apps/gateway:
     dependencies:
       '@aws-sdk/client-dynamodb':
@@ -151,6 +182,10 @@ packages:
 
   '@aws-sdk/client-cloudformation@3.1194.0':
     resolution: {integrity: sha512-flXZeJ04fn8tFbb4Yc+NtabGelIPCM5HD16+bmrKJtXyllXXFUanWm3iwtjx7egxTJzaJfQCgM20gEfjO0117A==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-cognito-identity-provider@3.1194.0':
+    resolution: {integrity: sha512-U42z0Q/rWKj5emrlvsmq1E12clnEnr3fvTk6p3v4M5y2Bw/HGTdkddSfOqvjQWIcL9KN8IgujE7S/HDd117jfw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-dynamodb@3.1194.0':
@@ -1161,6 +1196,17 @@ snapshots:
   '@aws-cdk/cloud-assembly-schema@55.7.0': {}
 
   '@aws-sdk/client-cloudformation@3.1194.0':
+    dependencies:
+      '@aws-sdk/core': 3.982.2
+      '@aws-sdk/credential-provider-node': 3.973.2
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.43.3
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-cognito-identity-provider@3.1194.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2

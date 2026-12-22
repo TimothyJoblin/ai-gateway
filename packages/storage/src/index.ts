@@ -11,4 +11,9 @@ export {
   RowParseError,
 } from "./parse.js";
 export type { TableId, TableNames } from "./tables.js";
-export { createTableInputs, keyAttributeType, tables } from "./tables.js";
+export {
+  createTableInputs,
+  keyAttributeType,
+  TABLE_ENV,
+  tables,
+} from "./tables.js";
