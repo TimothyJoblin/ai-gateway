@@ -1,3 +1,4 @@
+import { ADMIN_GROUP } from "@gateway/admin-api/contract";
 import { RemovalPolicy } from "aws-cdk-lib";
 import {
   CfnUserPoolGroup,
@@ -6,7 +7,7 @@ import {
 } from "aws-cdk-lib/aws-cognito";
 import { Construct } from "constructs";
 
-/** Sign-in for the admin API and web page. Nothing calls it yet. */
+/** Sign-in for the admin API and web page. */
 export class Auth extends Construct {
   readonly userPool: UserPool;
   readonly client: UserPoolClient;
@@ -20,11 +21,12 @@ export class Auth extends Construct {
     });
     new CfnUserPoolGroup(this, "Admins", {
       userPoolId: this.userPool.userPoolId,
-      groupName: "admins",
+      groupName: ADMIN_GROUP,
     });
     this.client = this.userPool.addClient("Web", {
       generateSecret: false,
-      authFlows: { userSrp: true },
+      // Password auth lets scripts and curl sign in without SRP maths.
+      authFlows: { userSrp: true, userPassword: true },
       disableOAuth: true,
     });
   }

@@ -15,6 +15,15 @@ function synth(params: ProviderKeyParams = {}): Template {
   );
 }
 
+// The gateway function is the one that holds the origin secret's ARN.
+function gatewayEnv(of: Template) {
+  const functions = Object.values(of.findResources("AWS::Lambda::Function"));
+  const fn = functions.find(
+    (f) => f.Properties.Environment.Variables.ORIGIN_SECRET_ARN,
+  );
+  return fn?.Properties.Environment.Variables;
+}
+
 let template: Template;
 let withOpenai: Template;
 
@@ -62,10 +71,7 @@ describe("gateway stack", () => {
   });
 
   it("gives the function the secret's ARN and no secret value", () => {
-    const [fn] = Object.values(
-      withOpenai.findResources("AWS::Lambda::Function"),
-    );
-    const env = fn?.Properties.Environment.Variables;
+    const env = gatewayEnv(withOpenai);
     const [secretId] = Object.keys(
       withOpenai.findResources("AWS::SecretsManager::Secret"),
     );
@@ -76,8 +82,7 @@ describe("gateway stack", () => {
   });
 
   it("leaves a provider off without its parameter name", () => {
-    const [fn] = Object.values(template.findResources("AWS::Lambda::Function"));
-    const env = fn?.Properties.Environment.Variables;
+    const env = gatewayEnv(template);
 
     expect(env).not.toHaveProperty("OPENAI_KEY_PARAM");
     expect(env).not.toHaveProperty("ANTHROPIC_KEY_PARAM");
@@ -114,5 +119,70 @@ describe("gateway stack", () => {
     template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
       GenerateSecret: false,
     });
+  });
+
+  it("lets scripts sign in with a password, and keeps SRP", () => {
+    template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      ExplicitAuthFlows: Match.arrayWith([
+        "ALLOW_USER_PASSWORD_AUTH",
+        "ALLOW_USER_SRP_AUTH",
+      ]),
+    });
+  });
+});
+
+describe("admin API", () => {
+  it("puts the JWT authorizer on every route", () => {
+    const [authorizerId] = Object.keys(
+      template.findResources("AWS::ApiGatewayV2::Authorizer"),
+    );
+    const routes = Object.values(
+      template.findResources("AWS::ApiGatewayV2::Route"),
+    ).map((route) => route.Properties);
+
+    // No ANY or $default route: it would catch the CORS preflight too.
+    expect(routes.map((route) => route.RouteKey).sort()).toEqual([
+      "DELETE /{proxy+}",
+      "GET /{proxy+}",
+      "PATCH /{proxy+}",
+      "POST /{proxy+}",
+    ]);
+    for (const route of routes) {
+      expect(route).toMatchObject({
+        AuthorizationType: "JWT",
+        AuthorizerId: { Ref: authorizerId },
+      });
+    }
+  });
+
+  it("accepts tokens from this pool's client only", () => {
+    const [clientId] = Object.keys(
+      template.findResources("AWS::Cognito::UserPoolClient"),
+    );
+    template.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", {
+      AuthorizerType: "JWT",
+      JwtConfiguration: { Audience: [{ Ref: clientId }] },
+    });
+  });
+
+  it("can read usage but not write it", () => {
+    const policies = Object.entries(
+      template.findResources("AWS::IAM::Policy"),
+    ).filter(([id]) => id.startsWith("Admin"));
+    const [usageTable] = Object.keys(
+      template.findResources("AWS::DynamoDB::Table"),
+    ).filter((id) => id.startsWith("Datausage"));
+    const statements = policies.flatMap(
+      ([, policy]) => policy.Properties.PolicyDocument.Statement,
+    );
+    const onUsage = statements.filter((statement) =>
+      JSON.stringify(statement.Resource).includes(`"${usageTable}"`),
+    );
+
+    expect(onUsage).not.toHaveLength(0);
+    for (const statement of onUsage) {
+      expect(statement.Action).not.toContain("dynamodb:PutItem");
+      expect(statement.Action).not.toContain("dynamodb:UpdateItem");
+    }
   });
 });

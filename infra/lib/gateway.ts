@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import {
   ANTHROPIC_KEY_PARAM_ENV,
   OPENAI_KEY_PARAM_ENV,
@@ -6,22 +5,17 @@ import {
   TABLE_ENV,
 } from "@gateway/gateway/contract";
 import type { TableId } from "@gateway/storage";
-import { Duration, RemovalPolicy } from "aws-cdk-lib";
+import { Duration } from "aws-cdk-lib";
 import type { Table } from "aws-cdk-lib/aws-dynamodb";
 import {
-  Architecture,
   FunctionUrlAuthType,
   type IFunctionUrl,
   InvokeMode,
-  Runtime,
 } from "aws-cdk-lib/aws-lambda";
-import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
-import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
-
-const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+import { AppFunction } from "./app-function.js";
 
 /** Names of SSM SecureString parameters. A provider without one is off. */
 export type ProviderKeyParams = {
@@ -45,29 +39,10 @@ export class Gateway extends Construct {
       generateSecretString: { passwordLength: 48, excludePunctuation: true },
     });
 
-    const handler = new NodejsFunction(this, "Function", {
-      entry: `${repoRoot}apps/gateway/src/lambda.ts`,
-      projectRoot: repoRoot,
-      depsLockFilePath: `${repoRoot}pnpm-lock.yaml`,
-      runtime: Runtime.NODEJS_26_X,
-      architecture: Architecture.ARM_64,
-      memorySize: 512,
+    const handler = new AppFunction(this, "Function", {
+      entry: "apps/gateway/src/lambda.ts",
       timeout: Duration.minutes(5),
-      logGroup: new LogGroup(this, "Logs", {
-        retention: RetentionDays.ONE_MONTH,
-        removalPolicy: RemovalPolicy.DESTROY,
-      }),
       environment: { [ORIGIN_SECRET_ARN_ENV]: this.originSecret.secretArn },
-      bundling: {
-        format: OutputFormat.ESM,
-        minify: true,
-        // Ship the SDK we tested with, not whatever the runtime carries.
-        externalModules: [],
-        mainFields: ["module", "main"],
-        // Some bundled CommonJS dependencies call `require`.
-        banner:
-          "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
-      },
     });
 
     for (const [tableId, table] of Object.entries(props.tables)) {
