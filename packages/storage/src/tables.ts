@@ -12,6 +12,14 @@ export const keyAttributeType = "S" as const;
 export type TableId = keyof typeof tables;
 export type TableNames = Readonly<Record<TableId, string>>;
 
+/** Environment variables that hand a Lambda function its table names. */
+export const TABLE_ENV: Readonly<Record<TableId, string>> = {
+  callers: "CALLERS_TABLE",
+  keys: "KEYS_TABLE",
+  models: "MODELS_TABLE",
+  usage: "USAGE_TABLE",
+};
+
 type TableDef = { readonly pk: string; readonly sk?: string };
 
 function createTableInput(

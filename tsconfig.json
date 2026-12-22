@@ -5,6 +5,7 @@
     { "path": "packages/storage" },
     { "path": "tools/fake-provider" },
     { "path": "apps/gateway" },
+    { "path": "apps/admin-api" },
     { "path": "infra" }
   ]
 }
