@@ -6,6 +6,13 @@ export default defineConfig({
       "packages/storage",
       {
         test: {
+          name: "web",
+          environment: "jsdom",
+          include: ["apps/web/src/**/*.test.{ts,tsx}"],
+        },
+      },
+      {
+        test: {
           name: "unit",
           include: [
             "{packages,apps,infra,tools}/**/*.test.ts",
@@ -16,6 +23,7 @@ export default defineConfig({
             "**/dist/**",
             "**/cdk.out/**",
             "packages/storage/**",
+            "apps/web/**",
           ],
         },
       },

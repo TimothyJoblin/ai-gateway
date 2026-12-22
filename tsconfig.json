@@ -6,6 +6,8 @@
     { "path": "tools/fake-provider" },
     { "path": "apps/gateway" },
     { "path": "apps/admin-api" },
+    { "path": "apps/web" },
+    { "path": "apps/web/tsconfig.node.json" },
     { "path": "infra" }
   ]
 }
