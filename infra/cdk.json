@@ -1,3 +1,4 @@
 {
-  "app": "tsx bin/app.ts"
+  "app": "tsx bin/app.ts",
+  "build": "pnpm --filter @gateway/web build"
 }

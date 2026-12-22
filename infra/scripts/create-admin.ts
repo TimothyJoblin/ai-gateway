@@ -8,6 +8,7 @@ import {
   DEFAULT_REGION,
   USER_POOL_CLIENT_OUTPUT,
   USER_POOL_OUTPUT,
+  WEB_URL_OUTPUT,
 } from "../lib/config.js";
 import { createAdmin } from "../lib/create-admin.js";
 import { readStack } from "./stack-outputs.js";
@@ -36,5 +37,6 @@ const { callerId } = await createAdmin(
 );
 
 console.log(`admin: ${username} (caller ${callerId})`);
+console.log(`WEB_URL=${output(WEB_URL_OUTPUT)}`);
 console.log(`ADMIN_API_URL=${output(ADMIN_URL_OUTPUT)}`);
 console.log(`USER_POOL_CLIENT_ID=${output(USER_POOL_CLIENT_OUTPUT)}`);
