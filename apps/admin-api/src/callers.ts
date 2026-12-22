@@ -1,36 +1,21 @@
 import {
   type AliasId,
-  type ApiKeyRecord,
   type Caller,
   type CallerId,
   callerId,
-  generateApiKey,
   newCallerId,
-  resetAt,
-  usagePeriodKey,
 } from "@gateway/core";
 import { Hono } from "hono";
 import { invalidRequest, notFound } from "./errors.js";
+import { createKey, listKeys, revokeKey } from "./keys.js";
 import { parse, parseBody } from "./request.js";
-import type {
-  CallersResponse,
-  CreatedKeyResponse,
-  KeysResponse,
-  KeyView,
-  UsageResponse,
-} from "./responses.js";
+import type { CallersResponse } from "./responses.js";
 import { callerPatch, newCaller, usageQuery } from "./schemas.js";
 import type { AdminDeps } from "./store.js";
+import { usageOf } from "./usage.js";
 
-function keyView({ prefix, createdAt, revokedAt }: ApiKeyRecord): KeyView {
-  return {
-    prefix,
-    createdAt,
-    ...(revokedAt === undefined ? {} : { revokedAt }),
-  };
-}
-
-export function callerRoutes({ store, now }: AdminDeps): Hono {
+export function callerRoutes(deps: AdminDeps): Hono {
+  const { store } = deps;
   const routes = new Hono();
 
   const find = async (raw: string): Promise<Caller> => {
@@ -88,56 +73,22 @@ export function callerRoutes({ store, now }: AdminDeps): Hono {
     return c.json(updated);
   });
 
-  routes.get("/:id/keys", async (c) => {
-    const caller = await find(c.req.param("id"));
-    const keys = await store.listKeys(caller.id);
-    keys.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return c.json({ keys: keys.map(keyView) } satisfies KeysResponse);
-  });
+  routes.get("/:id/keys", async (c) =>
+    listKeys(c, deps, await find(c.req.param("id"))),
+  );
 
-  routes.post("/:id/keys", async (c) => {
-    const caller = await find(c.req.param("id"));
-    const { raw, hash, prefix } = generateApiKey();
-    await store.putKey({
-      hash,
-      callerId: caller.id,
-      prefix,
-      createdAt: now().toISOString(),
-    });
-    // The only time the key leaves the function.
-    c.header("cache-control", "no-store");
-    return c.json({ key: raw, prefix } satisfies CreatedKeyResponse, 201);
-  });
+  routes.post("/:id/keys", async (c) =>
+    createKey(c, deps, await find(c.req.param("id"))),
+  );
 
-  routes.delete("/:id/keys/:prefix", async (c) => {
-    const caller = await find(c.req.param("id"));
-    const prefix = c.req.param("prefix");
-    const matches = (await store.listKeys(caller.id)).filter(
-      (key) => key.prefix === prefix,
-    );
-    const [first] = matches;
-    if (first === undefined) throw notFound("Key");
-    const at = now();
-    for (const key of matches) await store.revokeKey(key.hash, at);
-    return c.json(
-      keyView({ ...first, revokedAt: first.revokedAt ?? at.toISOString() }),
-    );
-  });
+  routes.delete("/:id/keys/:prefix", async (c) =>
+    revokeKey(c, deps, await find(c.req.param("id")), c.req.param("prefix")),
+  );
 
   routes.get("/:id/usage", async (c) => {
     const caller = await find(c.req.param("id"));
-    const at = now();
     const { period } = parse(usageQuery, c.req.query());
-    const periodKey = period ?? usagePeriodKey(caller, at);
-    const { input, output } = await store.getUsage(caller.id, periodKey);
-    const { limit } = caller;
-    return c.json({
-      periodKey,
-      input,
-      output,
-      limit,
-      resetAt: limit === null ? null : resetAt(limit.period, at).toISOString(),
-    } satisfies UsageResponse);
+    return c.json(await usageOf(deps, caller, period));
   });
 
   return routes;
