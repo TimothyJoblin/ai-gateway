@@ -10,7 +10,7 @@ import {
   USER_POOL_OUTPUT,
   WEB_URL_OUTPUT,
 } from "../lib/config.js";
-import { createAdmin } from "../lib/create-admin.js";
+import { createUser } from "../lib/create-user.js";
 import { readStack } from "./stack-outputs.js";
 
 const { values } = parseArgs({
@@ -27,13 +27,18 @@ if (!username) throw new Error("--username is required");
 if (!password) throw new Error("set ADMIN_PASSWORD or pass --password");
 
 const { output, store } = await readStack(region);
-const { callerId } = await createAdmin(
+const { callerId } = await createUser(
   {
     cognito: new CognitoIdentityProviderClient({ region }),
     store,
     userPoolId: output(USER_POOL_OUTPUT),
   },
-  { username, password, name: values.name ?? username },
+  {
+    username,
+    password,
+    admin: true,
+    person: { name: values.name ?? username, grants: [], limit: null },
+  },
 );
 
 console.log(`admin: ${username} (caller ${callerId})`);

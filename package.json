@@ -14,6 +14,7 @@
     "deploy:aws": "pnpm --filter @gateway/infra exec cdk deploy",
     "seed:aws": "pnpm --filter @gateway/infra exec tsx scripts/seed.ts",
     "create-admin": "pnpm --filter @gateway/infra exec tsx scripts/create-admin.ts",
+    "create-user": "pnpm --filter @gateway/infra exec tsx scripts/create-user.ts",
     "dev:gateway": "tsx apps/gateway/src/dev.ts",
     "dev:fake-provider": "tsx tools/fake-provider/src/main.ts"
   },
