@@ -264,6 +264,31 @@ describe("other callers", () => {
   });
 });
 
+describe("an app handed to another person", () => {
+  const asBen = claims(undefined, "sub-ben");
+  const appIds = async (env: typeof asAnn) => {
+    const { body } = await call("GET", "/me/apps", undefined, env);
+    return (body as { apps: { id: string }[] }).apps.map((app) => app.id);
+  };
+
+  it("leaves the old owner and reaches the new one", async () => {
+    const { status } = await call(
+      "PATCH",
+      "/callers/ann-bot",
+      { ownerId: ben.id },
+      claims("[admins]", "sub-admin"),
+    );
+
+    expect(status).toBe(200);
+    expect(await appIds(asAnn)).toEqual([]);
+    expect(await appIds(asBen)).toEqual(["ann-bot", "ben-bot"]);
+    const old = await call("POST", "/me/apps/ann-bot/keys");
+    expect(old.status).toBe(404);
+    const heir = await call("GET", "/me/apps/ann-bot/keys", undefined, asBen);
+    expect(heir.body).toMatchObject({ keys: [{ prefix: "gw_annbot" }] });
+  });
+});
+
 describe("my keys", () => {
   it("creates a key for me and shows it once", async () => {
     const { status, body } = await call("POST", "/me/keys");

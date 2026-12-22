@@ -195,7 +195,7 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 - [x] Identity: the token's `sub` picks the person caller. A user with none gets 403 `no_caller` with their `sub`, to send to an admin. `POST /callers` now refuses a second person for one `sub`
 - [x] Ownership: `findOwned` in `apps/admin-api/src/me.ts` is the one rule. A person reaches their own caller and the apps they own. Anything else is 404, so other ids do not leak
 - [x] Routes: `GET /me`, `GET|POST /me/keys`, `DELETE /me/keys/:prefix`, `GET /me/apps`, `GET|POST /me/apps/:id/keys`, `DELETE /me/apps/:id/keys/:prefix`. A suspended person or app gets no new key (409). Revoking still works
-- [x] Apps: only admins create them. Each app has its own limit, so staff who could make apps could raise their own limit. Staff see the apps they own, with usage, and create, list and revoke their keys
+- [x] Apps: only admins create them. Each app has its own limit, so staff who could make apps could raise their own limit. An app has one owner. Admins can change the owner in the app's side panel, for example when someone leaves. Staff see the apps they own, with usage, and create, list and revoke their keys
 - [x] Admin side: `GET /users` lists the Cognito users, and the new person form picks from it. The admin function may call `cognito-idp:ListUsers` on this pool only
 - [x] Web: a "My access" page. Admins see it as a third page. Staff see only it. An admin address opened by staff shows "Not available"
 - [x] Result: admins no longer hand out keys by hand
@@ -203,7 +203,8 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 Trade-offs, accepted for a mockup:
 
 - Suspending a person stops their own keys and their new keys. Keys their apps already have keep working. Suspend each app as well
-- Nobody can delete an app or change its owner
+- Nobody can delete an app
+- A new owner does not revoke the app's keys. The old owner may still hold one. The new owner revokes it and makes a new one
 - The page shows the endpoint paths but not the gateway's URL. Staff need the URL from an admin
 - Every `/me` request scans the callers table
 
@@ -215,7 +216,7 @@ Operator steps:
 
 Checks:
 
-- [x] Unit: staff cannot create an app, the ownership rule, every `/me` route against another person's ids, admin routes refusing staff, the `ListUsers` grant
+- [x] Unit: staff cannot create an app, the ownership rule, the owner change, every `/me` route against another person's ids, admin routes refusing staff, the `ListUsers` grant
 - [x] Live against a local stack (2026-12-22): the synthesized admin bundle, DynamoDB Local, the fake provider and stand-ins for Cognito and the JWT authorizer. `create-user`, `me-live-check.ts` and `live-check.ts` passed. In headless Chromium a staff user made keys for themselves and for an app an admin made, called the gateway and saw usage move. A revoked key was refused. Staff got 403 from `/callers`. An admin added a person from the user picker
 - [ ] Live on AWS: not deployed yet
 - [ ] Perf: n/a

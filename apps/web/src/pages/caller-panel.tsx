@@ -1,4 +1,4 @@
-import type { Caller, ModelAlias } from "@gateway/core";
+import type { App, Caller, ModelAlias, Person } from "@gateway/core";
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Api } from "../api.js";
@@ -23,7 +23,7 @@ import { formatTokens } from "../usage.js";
 type PanelProps = {
   readonly api: Api;
   readonly caller: Caller;
-  readonly owner: string | undefined;
+  readonly people: readonly Person[];
   readonly models: readonly ModelAlias[];
   readonly usage: UsageState;
   readonly reload: () => Promise<void>;
@@ -32,7 +32,7 @@ type PanelProps = {
 export function CallerPanel({
   api,
   caller,
-  owner,
+  people,
   models,
   usage,
   reload,
@@ -56,6 +56,10 @@ export function CallerPanel({
   const grantsChanged =
     grants.toSorted().join() !== caller.grants.toSorted().join();
   const suspended = caller.status === "suspended";
+  const owner =
+    caller.kind === "app"
+      ? people.find((person) => person.id === caller.ownerId)?.name
+      : undefined;
 
   return (
     <aside className="panel" aria-label={`Details of ${caller.name}`}>
@@ -92,6 +96,10 @@ export function CallerPanel({
         </button>
       </div>
       <ErrorNote message={status.error} />
+
+      {caller.kind === "app" && (
+        <OwnerForm app={caller} people={people} update={update} />
+      )}
 
       <section>
         <h3>Usage</h3>
@@ -150,5 +158,50 @@ export function CallerPanel({
         empty="No keys. This caller cannot call the gateway yet."
       />
     </aside>
+  );
+}
+
+function OwnerForm({
+  app,
+  people,
+  update,
+}: {
+  readonly app: App;
+  readonly people: readonly Person[];
+  readonly update: (patch: { readonly ownerId: string }) => Promise<void>;
+}) {
+  const [ownerId, setOwnerId] = useState<string>(app.ownerId);
+  const save = useAction();
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save.run(() => update({ ownerId }));
+      }}
+    >
+      <h3>Owner</h3>
+      <label className="field">
+        <span className="visually-hidden">Owner</span>
+        <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
+          {people.map((person) => (
+            <option key={person.id} value={person.id}>
+              {person.name}
+            </option>
+          ))}
+        </select>
+        <small>The owner manages this app's keys on My access.</small>
+      </label>
+      <ErrorNote message={save.error} />
+      {ownerId !== app.ownerId && (
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={save.busy}
+        >
+          Save owner
+        </button>
+      )}
+    </form>
   );
 }

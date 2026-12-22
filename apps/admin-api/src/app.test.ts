@@ -192,6 +192,76 @@ describe("callers", () => {
     expect(status).toBe(400);
   });
 
+  describe("app owner", () => {
+    beforeEach(async () => {
+      await api.store.putCaller({
+        kind: "person",
+        id: callerId("heir"),
+        name: "Heir",
+        cognitoSub: "sub-heir",
+        grants: [],
+        limit: null,
+        status: "active",
+      });
+      for (const id of ["bot", "other-bot"]) {
+        await api.store.putCaller({
+          kind: "app",
+          id: callerId(id),
+          name: id,
+          ownerId: owner,
+          grants: [claude],
+          limit: null,
+          status: "active",
+        });
+      }
+    });
+
+    it("moves an app to another person and keeps the rest", async () => {
+      const before = api.callers.get("bot");
+
+      const { status, body } = await api.call("PATCH", "/callers/bot", {
+        ownerId: "heir",
+      });
+
+      expect(status).toBe(200);
+      expect(body).toEqual({ ...before, ownerId: "heir" });
+      expect(api.callers.get("bot")).toEqual(body);
+    });
+
+    it.each([
+      ["nobody", "nobody"],
+      ["another app", "other-bot"],
+      ["the app itself", "bot"],
+    ])("cannot be %s", async (_name, ownerId) => {
+      const before = api.callers.get("bot");
+
+      const { status, body } = await api.call("PATCH", "/callers/bot", {
+        ownerId,
+      });
+
+      expect(status).toBe(400);
+      expect(body).toMatchObject({
+        error: { message: "ownerId must name a person" },
+      });
+      expect(api.callers.get("bot")).toEqual(before);
+    });
+
+    it("is not something a person has", async () => {
+      const before = api.callers.get("owner");
+
+      const { status, body } = await api.call("PATCH", "/callers/owner", {
+        name: "Renamed",
+        ownerId: "heir",
+      });
+
+      expect(status).toBe(400);
+      expect(body).toMatchObject({
+        error: { message: "Only an app has an owner" },
+      });
+      expect(api.callers.get("owner")).toEqual(before);
+    });
+  });
+
   it.each(["nobody", "-bad-"])("answers 404 for caller %s", async (id) => {
     const { status } = await api.call("PATCH", `/callers/${id}`, {
       name: "x",
