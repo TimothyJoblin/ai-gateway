@@ -4,6 +4,7 @@
     { "path": "packages/core" },
     { "path": "packages/storage" },
     { "path": "tools/fake-provider" },
-    { "path": "apps/gateway" }
+    { "path": "apps/gateway" },
+    { "path": "infra" }
   ]
 }

@@ -11,12 +11,14 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "deploy:aws": "pnpm --filter @gateway/infra exec cdk deploy",
     "dev:gateway": "tsx apps/gateway/src/dev.ts",
     "dev:fake-provider": "tsx tools/fake-provider/src/main.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist" },
+  "include": ["bin", "lib", "scripts", "test"],
+  "references": [
+    { "path": "../packages/core" },
+    { "path": "../packages/storage" },
+    { "path": "../apps/gateway" }
+  ]
+}
