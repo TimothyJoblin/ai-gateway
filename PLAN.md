@@ -218,9 +218,9 @@ Checks:
 
 - [x] Unit: staff cannot create an app, the ownership rule, the owner change, every `/me` route against another person's ids, admin routes refusing staff, the `ListUsers` grant
 - [x] Live against a local stack (2026-12-22): the synthesized admin bundle, DynamoDB Local, the fake provider and stand-ins for Cognito and the JWT authorizer. `create-user`, `me-live-check.ts` and `live-check.ts` passed. In headless Chromium a staff user made keys for themselves and for an app an admin made, called the gateway and saw usage move. A revoked key was refused. Staff got 403 from `/callers`. An admin added a person from the user picker
-- [ ] Live on AWS: not deployed yet
+- [x] Live on AWS (2026-12-22, deployed in 43 s): `pnpm create-user` made `staff-test` with a person caller, and the admin API made an app it owns. `me-live-check.ts` passed all 11 steps. Staff read their access, made a key, called the gateway, and saw usage move by the reply's tokens. They made a key for their app. `POST /me/apps` answered 404, another caller's id was not found, and admin routes refused them. On the deployed page, staff saw only My access with no New app button, an admin URL showed Not available, and there were no console errors
 - [ ] Perf: n/a
-- [ ] Operator review before merge
+- [x] Operator review before merge. Approved on 2026-12-22, with apps made admin-only and owner changes added at review
 
 ### PR8: deploy guide
 
