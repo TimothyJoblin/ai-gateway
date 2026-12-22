@@ -1,4 +1,7 @@
 packages:
   - packages/*
   - apps/*
+  - tools/*
   - infra
+allowBuilds:
+  esbuild: false
