@@ -236,6 +236,7 @@ input[type="radio"] {
   gap: 10px;
   font-weight: 750;
   font-size: 1.1rem;
+  white-space: nowrap;
 }
 
 .brand-mark {
@@ -613,11 +614,15 @@ main {
   background: var(--accent);
 }
 
+/* No limit, no segments: a plain dashed line. */
 .meter-open {
+  mask-image: none;
+  height: 2px;
+  margin: 4px 0;
   background: repeating-linear-gradient(
-    135deg,
-    #d9e0e9 0 2px,
-    transparent 2px 5px
+    90deg,
+    #aab6c8 0 6px,
+    transparent 6px 10px
   );
 }
 

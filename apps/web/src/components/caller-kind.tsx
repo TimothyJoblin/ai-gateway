@@ -8,7 +8,10 @@ export const KIND_LABEL: Readonly<Record<CallerKind, string>> = {
 
 const ICON = { person: User, app: AppWindow } as const;
 
-/** People are round and light. Apps are square and solid. */
+/**
+ * People are round and light. Apps are square and solid. The kind is always
+ * written next to the tile, so screen readers skip it.
+ */
 export function KindTile({
   kind,
   size = 34,
@@ -21,10 +24,9 @@ export function KindTile({
     <span
       className={`tile tile-${kind}`}
       style={{ width: size, height: size }}
-      role="img"
-      aria-label={KIND_LABEL[kind]}
+      aria-hidden="true"
     >
-      <Icon size={Math.round(size * 0.53)} aria-hidden="true" />
+      <Icon size={Math.round(size * 0.53)} />
     </span>
   );
 }
