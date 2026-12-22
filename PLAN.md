@@ -1,0 +1,185 @@
+# AI gateway: build plan
+
+## Goal
+
+An internal mockup of an AI gateway that a company deploys into its own AWS account. Staff and apps call AI models through it with a gateway key. Admins decide which models each caller can use and how many tokens they get per period. Admins add, retire and swap models in one place. The gateway records token usage only. It never stores prompts or replies.
+
+The repo is public-ready. Someone can clone it, run one deploy command, and get a working gateway in their account. Serving more than one company from one deployment is out of scope.
+
+## What changes
+
+The repo goes from empty to a deployable system with five parts:
+
+1. A gateway Lambda function that speaks the Anthropic Messages API on `/anthropic/v1/messages` and the OpenAI Chat Completions API on `/openai/v1/chat/completions`, and streams replies.
+2. An admin API Lambda function for callers, keys, models, grants and limits.
+3. DynamoDB tables for callers, keys, models and usage counters. Provider API keys live in SSM Parameter Store as SecureString values.
+4. A Cognito user pool for username and password sign-in, with an `admins` group.
+5. A React admin web page on S3 behind CloudFront.
+
+## Decisions
+
+| Area | Choice | Why | Rejected |
+|---|---|---|---|
+| Language | TypeScript everywhere | One language for Lambda code, the web page and the infrastructure code | Python Lambda functions with a TypeScript web page, which means two toolchains |
+| Infrastructure as code | AWS CDK in TypeScript, run with `npx cdk` | Same language and repo as the code. A cloner runs `pnpm deploy:aws` | Terraform, which is installed here but adds a second language. SAM, which handles the web page and Cognito poorly |
+| Repo layout | pnpm workspace with `packages/core`, `apps/gateway`, `apps/admin-api`, `apps/web`, `infra` | `core` holds pure domain logic with no AWS imports, so it tests without the cloud | One package, which mixes the Lambda handlers with the domain rules |
+| Gateway ingress | CloudFront in front of a Lambda function URL in `RESPONSE_STREAM` mode | Function URLs stream and allow 15 minute calls | API Gateway HTTP API, which buffers responses and cuts off at 30 seconds |
+| API shape | One endpoint per provider format, passed through unchanged except `model` and auth | Existing SDKs work by changing the base URL. No translation layer to build | One OpenAI-shaped endpoint that translates to Claude, which is a big lossy layer |
+| Caller auth | Gateway key in `x-api-key` (what the Anthropic SDK sends) or `Authorization: Bearer` (what the OpenAI SDK sends). Store the SHA-256 hash and show the key once | Both SDKs work unmodified. A leaked table holds no usable keys | Cognito tokens for API calls, which apps can't easily hold |
+| Staff sign-in | Cognito user pool with username and password, plus the `admins` group | You asked for it, and it's the AWS service for this | A custom login, which is a security liability |
+| Usage store | DynamoDB `ADD` on one item per caller per period | One atomic update. Many Lambda functions running at once can't lose counts | S3 objects, which have no atomic increment |
+| Limit check | Check before the call, add the real usage after it | Usage is only known when the reply ends | Reserving `max_tokens` up front, which adds complexity for a mockup |
+
+### Data model
+
+```ts
+type CallerKind = "person" | "app";           // drives the icon in the UI
+type Caller = {
+  id: CallerId; kind: CallerKind; name: string;
+  cognitoSub?: string;                         // people only
+  ownerId?: CallerId;                          // apps only: the person responsible
+  grants: AliasId[];                           // model aliases this caller may use
+  limit: { tokens: number; period: "day" | "month" } | null;  // null = unlimited
+  status: "active" | "suspended";
+};
+
+type ModelAlias = {                            // what callers put in "model"
+  id: AliasId;                                 // e.g. "claude-standard"
+  provider: "anthropic" | "openai";            // fixes which endpoint accepts it
+  upstreamModel: string;                       // e.g. "claude-sonnet-5-5"
+  status: "active" | "deprecated" | "retired"; // retired = rejected with a clear error
+  replacedBy?: AliasId;                        // shown in the retired error message
+};
+
+type ApiKey = { hash: string; callerId: CallerId; prefix: string; createdAt: string; revokedAt?: string };
+type UsageCounter = { callerId: CallerId; periodKey: string /* "2026-12" or "2026-12-22" */; input: number; output: number };
+```
+
+Callers name an alias, never a real model. "Upgrade everyone to the newer model" means repointing `upstreamModel` on one alias. "Move this group to a different model" is a bulk grant change. A Claude alias called on the OpenAI endpoint gets a 400 error that names the right endpoint.
+
+## Pull requests in landing order
+
+```
+PR0 scaffold
+ └─ PR1 core domain
+     ├─ PR2 local gateway + fake provider ─┐
+     └─ PR3 DynamoDB storage ──────────────┼─ PR4 AWS deploy (spike gate) ─ PR5 admin API ─ PR6 admin web (review-gated) ─ PR7 staff self-service (review-gated) ─ PR8 deploy guide
+                                           ┘
+```
+
+PR2 and PR3 are independent and both branch from PR1. Every other PR waits on the one before it. Each PR is built in its own git worktree.
+
+| PR | Files it may touch |
+|---|---|
+| PR0 | root config, `.github/workflows/`, empty package folders |
+| PR1 | `packages/core/**` |
+| PR2 | `apps/gateway/**`, `tools/fake-provider/**` |
+| PR3 | `packages/storage/**` |
+| PR4 | `infra/**`, `apps/gateway/src/lambda.ts` |
+| PR5 | `apps/admin-api/**`, `infra/**` |
+| PR6 | `apps/web/**`, `infra/**` |
+| PR7 | `apps/web/**`, `apps/admin-api/**` |
+| PR8 | `README.md`, `docs/**`, `infra/bin/**` |
+
+---
+
+### PR0: scaffold
+
+- [ ] Depends on: nothing
+- [ ] Files: root `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `biome.json`, `vitest.config.ts`, `.github/workflows/ci.yml`, `.gitignore`, `LICENSE`
+- [ ] Change: `git init`, a pnpm workspace with TypeScript strict mode, Biome for lint and format, Vitest, and CI that runs lint, typecheck and test
+- [ ] Result: `pnpm check` runs lint, typecheck and test, and passes on an empty workspace
+- [ ] Unit: a single placeholder test passes, and CI fails when the test is changed to fail
+- [ ] Live: `pnpm check` exits 0 locally. The CI run on the pushed branch is green
+- [ ] Perf: n/a, no runtime code
+
+### PR1: core domain
+
+- [ ] Depends on: PR0
+- [ ] Files: `packages/core/src/{types,authorize,periods,aliases,usage}.ts` and their tests
+- [ ] Change: the types above plus pure functions. `authorize(caller, key, alias, endpoint, usage, now)` returns `Allowed` or one `Denied` reason from a closed list: `bad_key`, `revoked_key`, `suspended`, `no_grant`, `wrong_endpoint`, `retired`, `over_limit`. `periodKey(limit, now)` computes resets in UTC. `parseUsage` reads token counts from both providers' final responses and stream events
+- [ ] Result: every gateway rule lives in one tested package with no AWS imports
+- [ ] Unit: a table test covers each `Denied` reason and the allowed path. Period tests cover month and day rollover, including Dec 31 to Jan 1. Usage parser tests use recorded Anthropic `message_start`/`message_delta` events and the OpenAI final chunk sent with `stream_options.include_usage`
+- [ ] Live: n/a, a library with no runtime yet. PR2 checks it end to end
+- [ ] Perf: n/a
+
+### PR2: local gateway and fake provider
+
+- [ ] Depends on: PR1
+- [ ] Files: `apps/gateway/src/{handler,anthropic,openai,stream}.ts`, `tools/fake-provider/server.ts`, an in-memory store
+- [ ] Change: the gateway handler as a plain `Request → Response` function. It authorizes, swaps the alias for `upstreamModel`, forwards the call and streams the reply back. It counts tokens as the stream passes through, then records usage. For OpenAI streaming calls it sets `stream_options.include_usage` and passes the final usage chunk through. It never logs request or reply bodies. The fake provider speaks both formats, streams, and reports fixed usage. It's the lever that lets every later check run without real keys
+- [ ] Result: `pnpm dev:gateway` runs the gateway on localhost against the fake provider or the real providers
+- [ ] Unit: handler tests against the fake provider cover streaming and non-streaming calls for each format, each denial returning the provider's error shape, and usage matching the fake's fixed counts
+- [ ] Live: with the `run` skill, the official `@anthropic-ai/sdk` and `openai` SDKs point at `http://localhost:8787/anthropic` and `/openai` with a gateway key. Pass when both stream a reply, the stored counter equals the reported usage, and a caller with `limit.tokens = 1` gets the next call denied with `over_limit`. With real provider keys in env, repeat once against each real provider
+- [ ] Perf: n/a here. The deployed path is measured in PR4
+
+### PR3: DynamoDB storage
+
+- [ ] Depends on: PR1
+- [ ] Files: `packages/storage/src/{tables,callers,keys,models,usage}.ts`, tests
+- [ ] Change: repositories behind the same interface as PR2's in-memory store. The usage counter uses `UpdateItem` with `ADD input :i, output :o`
+- [ ] Result: the gateway can switch from memory to DynamoDB with a config change
+- [ ] Unit: repository tests run against DynamoDB Local in Docker
+- [ ] Live: a script fires 1,000 concurrent `addUsage(caller, 1, 1)` calls at DynamoDB Local. Pass when the counter reads exactly 1,000/1,000
+- [ ] Perf: n/a, measured deployed in PR4
+
+### PR4: AWS deploy, with a spike gate
+
+- [ ] Depends on: PR2, PR3
+- [ ] Files: `infra/bin/app.ts`, `infra/lib/{data,auth,gateway,edge}-stack.ts`, `apps/gateway/src/lambda.ts`
+- [ ] Change: CDK stacks for the DynamoDB tables, SSM provider-key parameters, the Cognito pool, the gateway Lambda function URL with streaming, and CloudFront
+- [ ] Spike gate first: settle how CloudFront reaches the function URL. CloudFront origin access control signs requests to Lambda, but signed POST bodies need an `x-amz-content-sha256` header that the provider SDKs don't send (inferred from AWS docs, untested). Try OAC first. If POST fails, fall back to function URL auth `NONE` plus a secret header that CloudFront adds and the Lambda function checks. Record the outcome in this file
+- [ ] Result: `pnpm deploy:aws` creates a working gateway. **Pause for the operator before the first deploy to their account**
+- [ ] Unit: CDK assertion tests check the function URL is `RESPONSE_STREAM`, the tables have point-in-time recovery, and the parameters are `SecureString`
+- [ ] Live: both SDKs call the CloudFront URL with a seeded caller and key. Pass when both stream real replies, usage lands in DynamoDB, and a call to the function URL that skips CloudFront is rejected. Search CloudWatch Logs for a unique word sent in a prompt. Pass when it's absent
+- [ ] Perf: metric is the gateway's added time to first token. Probe is 30 warm streaming calls through the gateway and 30 direct to the provider, same prompt, interleaved. Measure the direct baseline first. Fail when the p95 added time is over 300 ms. Report cold-start time on its own line
+
+### PR5: admin API
+
+- [ ] Depends on: PR4
+- [ ] Files: `apps/admin-api/src/**`, `infra/lib/admin-stack.ts`
+- [ ] Change: an HTTP API with a Cognito JWT authorizer limited to the `admins` group. Endpoints cover callers (create a person or app, suspend, set a limit, edit grants), keys (create, which returns the key once, and revoke), model aliases (create, repoint, deprecate, retire with `replacedBy`), bulk grant moves (`move callers X from alias A to B`), and usage per caller per period
+- [ ] Result: everything the admin page needs, callable with curl
+- [ ] Unit: handler tests for each endpoint, including a non-admin token getting 403
+- [ ] Live: a script signs in as a seeded admin, creates an app caller and a key, calls the gateway with that key, repoints its alias to a different upstream model and calls again. Pass when the second reply's `model` field shows the new upstream model, and when a retired alias returns an error naming `replacedBy`
+- [ ] Perf: n/a, an admin path with low traffic
+
+### PR6: admin web page (waits for operator review)
+
+- [ ] Depends on: PR5
+- [ ] Files: `apps/web/**` (React + Vite), `infra/lib/web-stack.ts`
+- [ ] Change: Cognito sign-in. A Callers page where people and apps get different icons, with filtering by kind, a usage bar against the limit, and key create/revoke. A Models page with alias status and a repoint action. A bulk upgrade action
+- [ ] Result: an admin runs the whole gateway from a browser
+- [ ] Unit: component tests for the usage bar and the alias status badge
+- [ ] Live: with the `run` skill in a browser, sign in, create a person and an app, check each shows its own icon, create a key, use it from a script, then reload. Pass when the usage bar moved by the script's token count. Screenshots go to the operator
+- [ ] Perf: n/a for a mockup admin page
+- [ ] Operator review before merge
+
+### PR7: staff self-service (waits for operator review)
+
+- [ ] Depends on: PR6
+- [ ] Files: `apps/web/src/me/**`, `apps/admin-api/src/me.ts`
+- [ ] Change: a non-admin staff member signs in and sees their grants, their usage against their limit and its reset time. They can create or revoke their own key and create an app caller they own
+- [ ] Result: admins no longer hand out keys by hand
+- [ ] Unit: tests showing a staff member can't read or change another caller
+- [ ] Live: in a browser, a non-admin user creates a key and calls the gateway with it. Pass when their page shows the usage. Opening an admin URL directly returns 403
+- [ ] Perf: n/a
+- [ ] Operator review before merge
+
+### PR8: deploy guide
+
+- [ ] Depends on: PR7
+- [ ] Files: `README.md`, `docs/deploy.md`, `infra/bin/create-admin.ts`
+- [ ] Change: a guide that starts at a fresh AWS account and ends at a first admin user. It covers prerequisites, `pnpm deploy:aws`, setting provider keys, `create-admin`, pointing each SDK at the gateway, and teardown
+- [ ] Result: a stranger can deploy it from the README alone
+- [ ] Unit: n/a
+- [ ] Live: a fresh subagent follows only the README in a clean AWS account or region. Pass when it reaches a streamed reply through the gateway without reading the source
+- [ ] Perf: n/a
+
+## Not proven yet
+
+- Whether CloudFront OAC accepts SDK POST requests to a function URL. The PR4 spike gate settles it.
+- Whether streaming through CloudFront keeps time to first token low. PR4 measures it.
+- The Lambda Node.js runtime version. PR4 picks the newest one AWS offers.
+- The OpenAI Responses API (`/v1/responses`). It's left out of the first version, and newer OpenAI tools may need it. It would be a follow-up after PR2.
+- One call can push a caller past their limit, because tokens are counted after the reply. That's accepted for a mockup.
