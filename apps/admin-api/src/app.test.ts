@@ -198,6 +198,17 @@ describe("callers", () => {
 
     expect(status).toBe(404);
   });
+
+  it("gives a Cognito user one person only", async () => {
+    const { status, body } = await api.call("POST", "/callers", {
+      kind: "person",
+      name: "Owner again",
+      cognitoSub: "sub-owner",
+    });
+
+    expect(status).toBe(409);
+    expect(body).toMatchObject({ error: { code: "sub_taken" } });
+  });
 });
 
 describe("keys", () => {

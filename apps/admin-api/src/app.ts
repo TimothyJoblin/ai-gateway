@@ -2,14 +2,22 @@ import { Hono } from "hono";
 import { requireAdmin } from "./auth.js";
 import { callerRoutes } from "./callers.js";
 import { ApiError, errorBody } from "./errors.js";
+import { meRoutes } from "./me.js";
 import { modelRoutes } from "./models.js";
 import type { AdminDeps } from "./store.js";
 
 export type { AdminApiStore, AdminDeps } from "./store.js";
 
+const SELF_SERVICE = /^\/me(\/|$)/;
+
 export function createAdminApp(deps: AdminDeps): Hono {
   const app = new Hono();
-  app.use(requireAdmin);
+  // Everything needs the admin group except `/me`, so a new route is closed
+  // unless it is put there on purpose.
+  app.use((c, next) =>
+    SELF_SERVICE.test(c.req.path) ? next() : requireAdmin(c, next),
+  );
+  app.route("/me", meRoutes(deps));
   app.route("/callers", callerRoutes(deps));
   app.route("/models", modelRoutes(deps));
   app.notFound((c) => c.json(errorBody("not_found", "No such route"), 404));
