@@ -1,0 +1,27 @@
+{
+  "callers": [
+    {
+      "kind": "app",
+      "id": "dev-app",
+      "name": "Dev app",
+      "ownerId": "dev-owner",
+      "grants": ["claude-standard", "gpt-standard"],
+      "limit": null,
+      "status": "active"
+    }
+  ],
+  "aliases": [
+    {
+      "id": "claude-standard",
+      "provider": "anthropic",
+      "upstreamModel": "claude-sonnet-5-5",
+      "status": "active"
+    },
+    {
+      "id": "gpt-standard",
+      "provider": "openai",
+      "upstreamModel": "gpt-5.2",
+      "status": "active"
+    }
+  ]
+}

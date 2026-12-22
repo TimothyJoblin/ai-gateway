@@ -1,0 +1,20 @@
+{
+  "name": "@gateway/gateway",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts"
+  },
+  "dependencies": {
+    "@gateway/core": "workspace:*",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@gateway/fake-provider": "workspace:*",
+    "openai": "^7.80.0"
+  }
+}
