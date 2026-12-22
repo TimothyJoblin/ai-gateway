@@ -1,18 +1,8 @@
 import { parseArgs } from "node:util";
-import {
-  CloudFormationClient,
-  DescribeStacksCommand,
-} from "@aws-sdk/client-cloudformation";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import type { Provider } from "@gateway/core";
-import { createDocumentClient, createDynamoStore } from "@gateway/storage";
-import {
-  DEFAULT_REGION,
-  GATEWAY_URL_OUTPUT,
-  STACK_NAME,
-  TABLE_OUTPUTS,
-} from "../lib/config.js";
+import { DEFAULT_REGION, GATEWAY_URL_OUTPUT } from "../lib/config.js";
 import { seedGateway } from "../lib/seed.js";
+import { readStack } from "./stack-outputs.js";
 
 const { values } = parseArgs({
   options: {
@@ -29,30 +19,8 @@ function parseProvider(value: string): Provider {
 const provider = parseProvider(values.provider);
 const region = values.region;
 
-const { Stacks } = await new CloudFormationClient({ region }).send(
-  new DescribeStacksCommand({ StackName: STACK_NAME }),
-);
-const outputs = new Map(
-  Stacks?.[0]?.Outputs?.map((o) => [o.OutputKey, o.OutputValue]),
-);
-function output(name: string): string {
-  const value = outputs.get(name);
-  if (!value) {
-    throw new Error(`stack ${STACK_NAME} in ${region} has no output ${name}`);
-  }
-  return value;
-}
-
+const { output, store } = await readStack(region);
 const gatewayUrl = output(GATEWAY_URL_OUTPUT);
-const store = createDynamoStore({
-  client: createDocumentClient(new DynamoDBClient({ region })),
-  names: {
-    callers: output(TABLE_OUTPUTS.callers),
-    keys: output(TABLE_OUTPUTS.keys),
-    models: output(TABLE_OUTPUTS.models),
-    usage: output(TABLE_OUTPUTS.usage),
-  },
-});
 
 const { rawKey, alias } = await seedGateway(store, {
   provider,
