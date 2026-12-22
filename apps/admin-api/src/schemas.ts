@@ -51,6 +51,16 @@ export const newCaller = z.discriminatedUnion("kind", [
   }),
 ]);
 
+/** An app someone makes for themselves. The rest comes from its owner. */
+export const newOwnApp = z.strictObject({
+  name,
+  grants: z
+    .array(alias)
+    .min(1, "choose at least one model")
+    .transform((values) => [...new Set(values)])
+    .readonly(),
+});
+
 export const callerPatch = z
   .strictObject({
     name: name.exactOptional(),

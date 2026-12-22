@@ -6,7 +6,7 @@ import {
   newCallerId,
 } from "@gateway/core";
 import { Hono } from "hono";
-import { invalidRequest, notFound } from "./errors.js";
+import { ApiError, invalidRequest, notFound } from "./errors.js";
 import { createKey, listKeys, revokeKey } from "./keys.js";
 import { parse, parseBody } from "./request.js";
 import type { CallersResponse } from "./responses.js";
@@ -53,6 +53,19 @@ export function callerRoutes(deps: AdminDeps): Hono {
       const owner = await store.getCaller(input.ownerId);
       if (owner?.kind !== "person") {
         throw invalidRequest("ownerId must name a person");
+      }
+    }
+    if (input.kind === "person") {
+      // `/me` finds the person by this id, so there can be only one.
+      const taken = (await store.listCallers()).some(
+        (c) => c.kind === "person" && c.cognitoSub === input.cognitoSub,
+      );
+      if (taken) {
+        throw new ApiError(
+          409,
+          "sub_taken",
+          "That Cognito user already has a caller",
+        );
       }
     }
     const caller: Caller = {

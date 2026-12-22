@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ADMIN_GROUP } from "./contract.js";
 import { ApiError } from "./errors.js";
@@ -11,17 +11,18 @@ const groups = z.union([
 ]);
 
 /** The part of the Lambda event that the JWT authorizer fills in. */
-const adminBindings = z.object({
-  event: z.object({
-    requestContext: z.object({
-      authorizer: z.object({
-        jwt: z.object({
-          claims: z.object({ "cognito:groups": groups }),
-        }),
+function authorizerClaims<T extends z.ZodType>(claims: T) {
+  return z.object({
+    event: z.object({
+      requestContext: z.object({
+        authorizer: z.object({ jwt: z.object({ claims }) }),
       }),
     }),
-  }),
-});
+  });
+}
+
+const adminBindings = authorizerClaims(z.object({ "cognito:groups": groups }));
+const userBindings = authorizerClaims(z.object({ sub: z.string().min(1) }));
 
 /**
  * API Gateway proves the token is genuine before the function runs. It cannot
@@ -43,3 +44,12 @@ export const requireAdmin: MiddlewareHandler = async (c, next) => {
   }
   await next();
 };
+
+/** The Cognito user id of whoever signed in. */
+export function signedInSub(c: Context): string {
+  const bindings = userBindings.safeParse(c.env);
+  if (!bindings.success) {
+    throw new ApiError(403, "forbidden", "The token names no user");
+  }
+  return bindings.data.event.requestContext.authorizer.jwt.claims.sub;
+}

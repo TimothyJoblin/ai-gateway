@@ -35,11 +35,11 @@ export function createMemoryAdminStore() {
 }
 
 /** What API Gateway hands the function after it has verified a token. */
-export function claims(groups: unknown) {
+export function claims(groups: unknown, sub?: string) {
   return {
     event: {
       requestContext: {
-        authorizer: { jwt: { claims: { "cognito:groups": groups } } },
+        authorizer: { jwt: { claims: { "cognito:groups": groups, sub } } },
       },
     },
   };
