@@ -1,8 +1,8 @@
 import type { CallerKind } from "@gateway/core";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { Api } from "../api.js";
 import { KIND_LABEL, KindTile } from "../components/caller-kind.js";
-import { FormDialog } from "../components/dialog.js";
+import { ErrorNote, FormDialog } from "../components/dialog.js";
 import {
   GrantFields,
   LimitFields,
@@ -10,6 +10,7 @@ import {
   limitFromDraft,
 } from "../components/fields.js";
 import type { Directory } from "../directory.js";
+import { useLoad } from "../hooks.js";
 import { callerHref } from "../route.js";
 
 export function NewCallerDialog({
@@ -35,7 +36,7 @@ export function NewCallerDialog({
     const base = { name, grants, limit: limitFromDraft(limit) };
     const created = await api.createCaller(
       kind === "person"
-        ? { ...base, kind, cognitoSub: sub.trim() }
+        ? { ...base, kind, cognitoSub: sub }
         : { ...base, kind, ownerId },
     );
     await reload();
@@ -81,19 +82,7 @@ export function NewCallerDialog({
         />
       </label>
       {kind === "person" ? (
-        <label className="field">
-          Cognito user ID
-          <input
-            required
-            className="mono"
-            value={sub}
-            onChange={(e) => setSub(e.target.value)}
-          />
-          <small>
-            The user's <code>sub</code> attribute, shown on their page in the
-            Cognito console.
-          </small>
-        </label>
+        <UserPicker api={api} value={sub} onChange={setSub} />
       ) : (
         <label className="field">
           Owner
@@ -127,5 +116,58 @@ export function NewCallerDialog({
         <LimitFields value={limit} onChange={setLimit} />
       </fieldset>
     </FormDialog>
+  );
+}
+
+/** Picks a sign-in user. One who already has a caller cannot be picked. */
+function UserPicker({
+  api,
+  value,
+  onChange,
+}: {
+  readonly api: Api;
+  readonly value: string;
+  readonly onChange: (sub: string) => void;
+}) {
+  const { data, error } = useLoad(useCallback(() => api.listUsers(), [api]));
+  if (data === undefined) {
+    return error === undefined ? (
+      <p className="hint">Loading sign-in users…</p>
+    ) : (
+      <ErrorNote message={error} />
+    );
+  }
+  const free = data.users.some((user) => user.callerId === undefined);
+  return (
+    <label className="field">
+      Sign-in user
+      <select required value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="" disabled>
+          Choose a user
+        </option>
+        {data.users.map((user) => (
+          <option
+            key={user.sub}
+            value={user.sub}
+            disabled={user.callerId !== undefined}
+          >
+            {user.username}
+            {user.email !== undefined && ` (${user.email})`}
+            {user.callerId !== undefined && ", already added"}
+          </option>
+        ))}
+      </select>
+      <small>
+        {value !== "" ? (
+          <>
+            User ID <code>{value}</code>
+          </>
+        ) : free ? (
+          "Their Cognito user. They see its ID when they sign in."
+        ) : (
+          "Every sign-in user already has a caller. Create the user first."
+        )}
+      </small>
+    </label>
   );
 }

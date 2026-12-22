@@ -15,6 +15,7 @@ import type {
   NewOwnAppRequest,
   NoCallerResponse,
   UsageResponse,
+  UsersResponse,
 } from "@gateway/admin-api/contract";
 import type { Caller, ModelAlias } from "@gateway/core";
 import type { Session } from "./auth.js";
@@ -112,6 +113,7 @@ export function createApi(baseUrl: string, session: Session) {
       request<ModelAlias>("PATCH", model(id), patch),
     moveCallers: (from: string, to: string) =>
       request<MoveResponse>("POST", `${model(from)}/move`, { to }),
+    listUsers: () => request<UsersResponse>("GET", "/users"),
     me: () => request<MeResponse>("GET", "/me"),
     myKeys: () => keySource("/me/keys"),
     myApps: () => request<MyAppsResponse>("GET", "/me/apps"),
