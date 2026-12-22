@@ -2,7 +2,7 @@ import type { DenyReason, Provider } from "@gateway/core";
 import { type ErrorType, gatewayPath, providerSpecs } from "./providers.js";
 
 export type GatewayError = {
-  readonly status: 400 | 401 | 403 | 404 | 429 | 502;
+  readonly status: 400 | 401 | 403 | 404 | 429 | 502 | 503;
   readonly type: ErrorType;
   readonly code: string;
   readonly message: string;
@@ -52,6 +52,15 @@ export function upstreamUnavailable(): GatewayError {
     type: "api_error",
     code: "upstream_unavailable",
     message: "The upstream provider could not be reached",
+  };
+}
+
+export function providerNotConfigured(provider: Provider): GatewayError {
+  return {
+    status: 503,
+    type: "api_error",
+    code: "provider_not_configured",
+    message: `The ${provider} provider is not configured on this gateway`,
   };
 }
 

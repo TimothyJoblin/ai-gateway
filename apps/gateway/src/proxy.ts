@@ -18,6 +18,7 @@ import {
   denyError,
   errorResponse,
   type GatewayError,
+  providerNotConfigured,
   upstreamUnavailable,
 } from "./errors.js";
 import type { GatewayLog } from "./log.js";
@@ -176,6 +177,9 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
     }
 
     const logged = { ...who, upstreamModel: decision.upstreamModel };
+    if (config === undefined) {
+      return fail(providerNotConfigured(provider), logged);
+    }
     const streaming = parsed.fields.stream === true;
 
     const headers = new Headers({ "content-type": "application/json" });

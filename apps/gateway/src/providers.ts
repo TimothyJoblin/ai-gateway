@@ -55,8 +55,13 @@ export function gatewayPath(provider: Provider): string {
   return `/${provider}${providerSpecs[provider].path}`;
 }
 
+export type UpstreamConfig = {
+  readonly baseUrl: string;
+  readonly apiKey: string;
+};
+
 export type ProviderConfig = Readonly<
-  Record<Provider, { readonly baseUrl: string; readonly apiKey: string }>
+  Partial<Record<Provider, UpstreamConfig>>
 >;
 
 type Env = Readonly<Record<string, string | undefined>>;
