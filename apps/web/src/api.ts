@@ -38,6 +38,13 @@ async function failure(response: Response): Promise<ApiError> {
   );
 }
 
+/** One caller's keys, however this user is allowed to reach them. */
+export type KeySource = {
+  readonly list: () => Promise<KeysResponse>;
+  readonly create: () => Promise<CreatedKeyResponse>;
+  readonly revoke: (prefix: string) => Promise<KeyView>;
+};
+
 export function createApi(baseUrl: string, session: Session) {
   const base = baseUrl.replace(/\/$/, "");
 
@@ -68,6 +75,12 @@ export function createApi(baseUrl: string, session: Session) {
 
   const caller = (id: string) => `/callers/${encodeURIComponent(id)}`;
   const model = (id: string) => `/models/${encodeURIComponent(id)}`;
+  const keySource = (path: string): KeySource => ({
+    list: () => request<KeysResponse>("GET", path),
+    create: () => request<CreatedKeyResponse>("POST", path),
+    revoke: (prefix) =>
+      request<KeyView>("DELETE", `${path}/${encodeURIComponent(prefix)}`),
+  });
 
   return {
     listCallers: () => request<CallersResponse>("GET", "/callers"),
@@ -75,15 +88,7 @@ export function createApi(baseUrl: string, session: Session) {
       request<Caller>("POST", "/callers", input),
     updateCaller: (id: string, patch: CallerPatchRequest) =>
       request<Caller>("PATCH", caller(id), patch),
-    listKeys: (id: string) =>
-      request<KeysResponse>("GET", `${caller(id)}/keys`),
-    createKey: (id: string) =>
-      request<CreatedKeyResponse>("POST", `${caller(id)}/keys`),
-    revokeKey: (id: string, prefix: string) =>
-      request<KeyView>(
-        "DELETE",
-        `${caller(id)}/keys/${encodeURIComponent(prefix)}`,
-      ),
+    callerKeys: (id: string) => keySource(`${caller(id)}/keys`),
     getUsage: (id: string) =>
       request<UsageResponse>("GET", `${caller(id)}/usage`),
     listModels: () => request<ModelsResponse>("GET", "/models"),

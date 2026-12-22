@@ -4,14 +4,8 @@ import { useState } from "react";
 import type { Api } from "../api.js";
 import { AliasStatusBadge } from "../components/alias-status-badge.js";
 import { FormDialog } from "../components/dialog.js";
+import { PROVIDERS } from "../components/providers.js";
 import type { Directory } from "../directory.js";
-
-const PROVIDERS: Readonly<
-  Record<Provider, { readonly name: string; readonly endpoint: string }>
-> = {
-  anthropic: { name: "Anthropic", endpoint: "/anthropic/v1/messages" },
-  openai: { name: "OpenAI", endpoint: "/openai/v1/chat/completions" },
-};
 
 type Open =
   | { readonly type: "create" }
