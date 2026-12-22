@@ -64,8 +64,8 @@ Callers name an alias, never a real model. "Upgrade everyone to the newer model"
 PR0 scaffold
  └─ PR1 core domain
      ├─ PR2 local gateway + fake provider ─┐
-     └─ PR3 DynamoDB storage ──────────────┼─ PR4a AWS deploy ─ PR4b Bedrock ─ PR5 admin API ─ PR6 admin web (review-gated) ─ PR7 staff self-service (review-gated) ─ PR8 deploy guide
-                                           ┘
+     └─ PR3 DynamoDB storage ──────────────┴─ PR4a AWS deploy ─┬─ PR4b Bedrock
+                                                               └─ PR5 admin API ─ PR6 admin web (review-gated) ─ PR7 staff self-service (review-gated) ─ PR8 deploy guide
 ```
 
 PR2 and PR3 are independent and both branch from PR1. Every other PR waits on the one before it. Each PR is built in its own git worktree.
@@ -78,7 +78,7 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 | PR3 | `packages/storage/**` |
 | PR4a | `infra/**`, `apps/gateway/**`, root config |
 | PR4b | `apps/gateway/**`, `infra/**` |
-| PR5 | `apps/admin-api/**`, `infra/**` |
+| PR5 | `apps/admin-api/**`, `packages/core/**`, `packages/storage/**`, `apps/gateway/src/contract.ts`, `infra/**`, root config |
 | PR6 | `apps/web/**`, `infra/**` |
 | PR7 | `apps/web/**`, `apps/admin-api/**` |
 | PR8 | `README.md`, `docs/**`, `infra/bin/**` |
@@ -150,12 +150,19 @@ PR4 is split in two. PR4a deploys the gateway with the provider APIs as upstream
 
 ### PR5: admin API
 
-- [ ] Depends on: PR4b
-- [ ] Files: `apps/admin-api/src/**`, `infra/lib/admin-stack.ts`
-- [ ] Change: an HTTP API with a Cognito JWT authorizer limited to the `admins` group. Endpoints cover callers (create a person or app, suspend, set a limit, edit grants), keys (create, which returns the key once, and revoke), model aliases (create, repoint, deprecate, retire with `replacedBy`), bulk grant moves (`move callers X from alias A to B`), and usage per caller per period
-- [ ] Result: everything the admin page needs, callable with curl
-- [ ] Unit: handler tests for each endpoint, including a non-admin token getting 403
-- [ ] Live: a script signs in as a seeded admin, creates an app caller and a key, calls the gateway with that key, repoints its alias to a different upstream model and calls again. Pass when the second reply's `model` field shows the new upstream model, and when a retired alias returns an error naming `replacedBy`
+PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
+
+- [ ] Depends on: PR4a
+- [ ] Files: `apps/admin-api/{src,scripts}/**`, `packages/core/src/admin.ts`, `packages/storage/src/{admin-reads,admin-writes,dynamo-store,tables}.ts`, `apps/gateway/src/contract.ts`, `infra/lib/{admin,app-function,auth,config,create-admin,gateway,stack}.ts`, `infra/scripts/{create-admin,seed,stack-outputs}.ts`, root config
+- [x] Change: an API Gateway HTTP API with a Cognito JWT authorizer on every route. The authorizer proves the token. The function checks for the `admins` group, because an HTTP API cannot. Endpoints cover callers (list, create a person or app, suspend, set a limit, edit grants), keys (list, create, which returns the key once, and revoke), model aliases (list, create, repoint, deprecate, retire with `replacedBy`), bulk grant moves and usage per caller per period. The app client also allows `USER_PASSWORD_AUTH`, so scripts and curl can sign in. CORS allows any origin until PR6 narrows it
+- [x] Rules: an alias goes active, deprecated, retired, one step at a time and never back. Retiring needs a `replacedBy` alias of the same provider that is not retired
+- [x] Lists use a DynamoDB Scan. That is fine for a mockup and would not be for a large deployment
+- [x] Writes are whole-item puts and the last writer wins. Two admins who edit the same caller at once can lose one edit. A bulk move that fails partway is finished by sending it again
+- [x] Result: everything the admin page needs, callable with curl
+- [ ] Operator steps: run `pnpm deploy:aws` with the same `-c` flags as before. Run `ADMIN_PASSWORD=... pnpm create-admin --username <name>`. It prints `ADMIN_API_URL` and `USER_POOL_CLIENT_ID`
+- [x] Unit: core transition and move rules. Handler tests for each endpoint, including a token without `admins` getting 403 and bad input getting 400. CDK assertions that every route has the JWT authorizer and the client allows `USER_PASSWORD_AUTH`
+- [ ] Live: `apps/admin-api/scripts/live-check.ts` signs in as an admin, creates an app caller and a key, calls the gateway with that key, repoints its alias to a different upstream model and calls again. Pass when the second reply's `model` field shows the new upstream model, and when a retired alias returns an error naming `replacedBy`
+  - 2026-12-22: passed against a local stack only (the synthesized function bundle, DynamoDB Local, the fake provider, stand-ins for Cognito and API Gateway). Not yet run against AWS
 - [ ] Perf: n/a, an admin path with low traffic
 
 ### PR6: admin web page (waits for operator review)
@@ -192,6 +199,7 @@ PR4 is split in two. PR4a deploys the gateway with the provider APIs as upstream
 
 ## Not proven yet
 
+- The shape of the `cognito:groups` claim that an HTTP API hands the admin function. The handler accepts a list and the `[a b]` string form. Only the deployed live check will show which one arrives.
 - Whether the OpenAI SDK's `Authorization` header reaches the function through CloudFront's `AllViewerExceptHostHeader` policy (inferred from AWS docs, untested).
 - A non-streaming reply that takes over 120 seconds to start gets a 504 from CloudFront. A longer wait needs a quota increase.
 - Bedrock. The operator's account gets AccessDenied on Claude and a zero daily token quota on Amazon Nova, even after the Haiku 5.5 agreement showed AVAILABLE. PR4b waits on an AWS Support answer.
