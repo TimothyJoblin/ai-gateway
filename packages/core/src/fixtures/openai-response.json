@@ -1,0 +1,21 @@
+{
+  "id": "chatcmpl-AbC123",
+  "object": "chat.completion",
+  "created": 1766400000,
+  "model": "gpt-5.2-2025-12-11",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hello, world!"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 31,
+    "completion_tokens": 18,
+    "total_tokens": 49
+  }
+}

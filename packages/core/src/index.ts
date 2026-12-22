@@ -23,3 +23,4 @@ export type {
   Result,
   Usage,
 } from "./types.js";
+export { emptyUsage, reduceStreamEvent, usageFromResponse } from "./usage.js";
