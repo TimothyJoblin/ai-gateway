@@ -16,13 +16,16 @@ import type { Auth } from "./auth.js";
 export type AdminProps = {
   readonly tables: Readonly<Record<TableId, Table>>;
   readonly auth: Auth;
+  /** Web pages that may call the API from a browser. */
+  readonly allowOrigins: readonly string[];
 };
 
 /** The admin API: an HTTP API that only takes this user pool's tokens. */
 export class Admin extends Construct {
   readonly api: HttpApi;
 
-  constructor(scope: Construct, id: string, { tables, auth }: AdminProps) {
+  constructor(scope: Construct, id: string, props: AdminProps) {
+    const { tables, auth, allowOrigins } = props;
     super(scope, id);
 
     // An HTTP API gives up after 30 seconds, so the function need not run on.
@@ -45,8 +48,7 @@ export class Admin extends Construct {
     );
     this.api = new HttpApi(this, "Api", {
       corsPreflight: {
-        // Open for now. The web page narrows it to its own domain.
-        allowOrigins: ["*"],
+        allowOrigins: [...allowOrigins],
         allowMethods: [
           CorsHttpMethod.GET,
           CorsHttpMethod.POST,

@@ -1,8 +1,15 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ProviderKeyParams } from "../lib/gateway.js";
 import { GatewayStack } from "../lib/stack.js";
+
+// Stands in for the built web page, which tests must not depend on.
+const siteDir = mkdtempSync(join(tmpdir(), "site-"));
+writeFileSync(join(siteDir, "index.html"), "<!doctype html>");
 
 function synth(params: ProviderKeyParams = {}): Template {
   // Skip esbuild here. `cdk synth` is what proves the function bundles.
@@ -10,6 +17,7 @@ function synth(params: ProviderKeyParams = {}): Template {
   return Template.fromStack(
     new GatewayStack(app, "Test", {
       env: { region: "ap-southeast-2" },
+      siteDir,
       ...params,
     }),
   );
@@ -19,7 +27,7 @@ function synth(params: ProviderKeyParams = {}): Template {
 function gatewayEnv(of: Template) {
   const functions = Object.values(of.findResources("AWS::Lambda::Function"));
   const fn = functions.find(
-    (f) => f.Properties.Environment.Variables.ORIGIN_SECRET_ARN,
+    (f) => f.Properties.Environment?.Variables.ORIGIN_SECRET_ARN,
   );
   return fn?.Properties.Environment.Variables;
 }
@@ -184,5 +192,63 @@ describe("admin API", () => {
       expect(statement.Action).not.toContain("dynamodb:PutItem");
       expect(statement.Action).not.toContain("dynamodb:UpdateItem");
     }
+  });
+});
+
+describe("admin web page", () => {
+  const webDistribution = () => {
+    const ids = Object.keys(
+      template.findResources("AWS::CloudFront::Distribution"),
+    ).filter((id) => id.startsWith("Web"));
+    expect(ids).toHaveLength(1);
+    return ids[0] ?? "";
+  };
+
+  it("keeps the bucket closed to the public", () => {
+    template.resourceCountIs("AWS::S3::Bucket", 1);
+    template.hasResourceProperties("AWS::S3::Bucket", {
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+    });
+  });
+
+  it("reads the bucket through origin access control", () => {
+    const [oac] = Object.keys(
+      template.findResources("AWS::CloudFront::OriginAccessControl"),
+    );
+    const { DistributionConfig } = template.findResources(
+      "AWS::CloudFront::Distribution",
+    )[webDistribution()]?.Properties ?? { DistributionConfig: {} };
+
+    expect(DistributionConfig.Origins).toEqual([
+      expect.objectContaining({
+        OriginAccessControlId: { "Fn::GetAtt": [oac, "Id"] },
+      }),
+    ]);
+    expect(DistributionConfig.DefaultRootObject).toBe("index.html");
+  });
+
+  it("lets only the page and local dev call the admin API", () => {
+    template.hasResourceProperties("AWS::ApiGatewayV2::Api", {
+      CorsConfiguration: {
+        AllowOrigins: [
+          {
+            "Fn::Join": [
+              "",
+              ["https://", { "Fn::GetAtt": [webDistribution(), "DomainName"] }],
+            ],
+          },
+          "http://localhost:5173",
+        ],
+      },
+    });
+  });
+
+  it("outputs the page's URL", () => {
+    template.hasOutput("WebUrl", {});
   });
 });
