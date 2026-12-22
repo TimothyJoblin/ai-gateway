@@ -195,6 +195,41 @@ describe("admin API", () => {
   });
 });
 
+describe("admin API users", () => {
+  const cognitoStatements = () =>
+    Object.values(template.findResources("AWS::IAM::Policy"))
+      .flatMap((policy) => policy.Properties.PolicyDocument.Statement)
+      .filter((statement) =>
+        JSON.stringify(statement.Action).includes("cognito-idp:"),
+      );
+
+  it("may list users on this pool, and do nothing else in Cognito", () => {
+    const [pool] = Object.keys(
+      template.findResources("AWS::Cognito::UserPool"),
+    );
+
+    expect(cognitoStatements()).toEqual([
+      {
+        Action: "cognito-idp:ListUsers",
+        Effect: "Allow",
+        Resource: { "Fn::GetAtt": [pool, "Arn"] },
+      },
+    ]);
+  });
+
+  it("tells the function which pool", () => {
+    const [pool] = Object.keys(
+      template.findResources("AWS::Cognito::UserPool"),
+    );
+
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: {
+        Variables: Match.objectLike({ USER_POOL_ID: { Ref: pool } }),
+      },
+    });
+  });
+});
+
 describe("admin web page", () => {
   const webDistribution = () => {
     const ids = Object.keys(

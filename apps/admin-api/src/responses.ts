@@ -15,6 +15,7 @@ import type {
   newCaller,
   newOwnApp,
 } from "./schemas.js";
+import type { PoolUser } from "./store.js";
 
 export type NewCallerRequest = z.input<typeof newCaller>;
 export type CallerPatchRequest = z.input<typeof callerPatch>;
@@ -36,6 +37,9 @@ export type UsageResponse = Usage & {
   readonly limit: Caller["limit"];
   readonly resetAt: string | null;
 };
+/** `callerId` is the person who already stands for this user. */
+export type UserView = PoolUser & { readonly callerId?: string };
+export type UsersResponse = { readonly users: readonly UserView[] };
 export type ModelsResponse = { readonly models: readonly ModelAlias[] };
 export type MoveResponse = { readonly moved: number };
 export type ErrorResponse = {

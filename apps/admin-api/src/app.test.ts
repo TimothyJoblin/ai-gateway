@@ -60,6 +60,7 @@ const routes = [
   ["POST", "/models"],
   ["PATCH", "/models/claude-a"],
   ["POST", "/models/claude-a/move"],
+  ["GET", "/users"],
 ] as const;
 
 describe("admin group", () => {
@@ -208,6 +209,25 @@ describe("callers", () => {
 
     expect(status).toBe(409);
     expect(body).toMatchObject({ error: { code: "sub_taken" } });
+  });
+});
+
+describe("users", () => {
+  it("lists sign-in users and who already stands for them", async () => {
+    api.users.push(
+      { username: "zoe", sub: "sub-zoe", email: "zoe@example.com" },
+      { username: "olive", sub: "sub-owner" },
+    );
+
+    const { status, body } = await api.call("GET", "/users");
+
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      users: [
+        { username: "olive", sub: "sub-owner", callerId: "owner" },
+        { username: "zoe", sub: "sub-zoe", email: "zoe@example.com" },
+      ],
+    });
   });
 });
 
