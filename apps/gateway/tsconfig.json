@@ -4,6 +4,7 @@
   "include": ["src", "e2e"],
   "references": [
     { "path": "../../packages/core" },
+    { "path": "../../packages/storage" },
     { "path": "../../tools/fake-provider" }
   ]
 }
