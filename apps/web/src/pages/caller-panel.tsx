@@ -15,10 +15,10 @@ import {
   limitDraft,
   limitFromDraft,
 } from "../components/fields.js";
+import { Usage } from "../components/usage.js";
 import type { UsageState } from "../directory.js";
 import { useAction, useLoad } from "../hooks.js";
 import { formatDate, formatTokens } from "../usage.js";
-import { Usage } from "./callers.js";
 
 type PanelProps = {
   readonly api: Api;

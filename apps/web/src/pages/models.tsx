@@ -58,7 +58,7 @@ export function ModelsPage({
           No aliases yet. Add one, then grant it to callers.
         </p>
       )}
-      {(Object.keys(PROVIDERS) as Provider[]).map((provider) => {
+      {(["anthropic", "openai"] as const).map((provider) => {
         const group = models.filter((m) => m.provider === provider);
         if (group.length === 0) return null;
         return (

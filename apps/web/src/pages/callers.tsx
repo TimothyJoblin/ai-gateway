@@ -7,8 +7,8 @@ import {
   KIND_LABEL,
   KindTile,
 } from "../components/caller-kind.js";
-import { UsageBar } from "../components/usage-bar.js";
-import { type Directory, type UsageState, useUsage } from "../directory.js";
+import { Usage } from "../components/usage.js";
+import { type Directory, useUsage } from "../directory.js";
 import { callerHref } from "../route.js";
 import { CallerPanel } from "./caller-panel.js";
 import { NewCallerDialog } from "./new-caller.js";
@@ -23,25 +23,17 @@ export type CallersPageProps = {
 type KindFilter = CallerKind | "all";
 type StatusFilter = CallerStatus | "all";
 
+const STATUSES: readonly { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "Any status" },
+  { value: "active", label: "Active" },
+  { value: "suspended", label: "Suspended" },
+];
+
 const KINDS: readonly { value: KindFilter; label: string }[] = [
   { value: "all", label: "Everyone" },
   { value: "person", label: "People" },
   { value: "app", label: "Apps" },
 ];
-
-export function Usage({ state }: { readonly state: UsageState }) {
-  if (state === undefined) return <span className="hint">Loading usage…</span>;
-  if (state === "failed") {
-    return <span className="hint">Usage did not load</span>;
-  }
-  return (
-    <UsageBar
-      used={state.input + state.output}
-      limit={state.limit}
-      resetAt={state.resetAt}
-    />
-  );
-}
 
 export function CallersPage({
   api,
@@ -106,11 +98,18 @@ export function CallersPage({
           <select
             aria-label="Status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as StatusFilter)}
+            onChange={(e) =>
+              setStatus(
+                STATUSES.find((s) => s.value === e.target.value)?.value ??
+                  "all",
+              )
+            }
           >
-            <option value="all">Any status</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
+            {STATUSES.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
           <button
             type="button"
