@@ -4,10 +4,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/app.ts"
+    ".": "./src/app.ts",
+    "./contract": "./src/contract.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
+    "@aws-sdk/client-secrets-manager": "^3.1194.0",
+    "@aws-sdk/client-ssm": "^3.1194.0",
     "@gateway/core": "workspace:*",
+    "@gateway/storage": "workspace:*",
+    "@hono/aws-lambda": "^1.0.3",
     "@hono/node-server": "^2.1.13",
     "hono": "^5.0.4",
     "zod": "^4.6.7"
