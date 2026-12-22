@@ -133,11 +133,13 @@ PR4 is split in two. PR4a deploys the gateway with the provider APIs as upstream
 - [ ] Files: `infra/bin/app.ts`, `infra/lib/{data,auth,gateway,edge,stack}.ts`, `infra/scripts/seed.ts`, `apps/gateway/src/{lambda,lambda-stream,origin}.ts`
 - [ ] Change: one CDK stack with the DynamoDB tables, the Cognito pool, the gateway Lambda function URL with streaming, and CloudFront. A provider is on only when its key parameter is named at deploy time, and a call to one that is off gets 503 `provider_not_configured`
 - [ ] Dropped: the spike that tried origin access control first. The docs already rule it out for SDK POST calls (see Edge lock in Decisions), so the secret header is the design
-- [ ] Result: `pnpm deploy:aws` creates a working gateway. **Pause for the operator before the first deploy to their account**
+- [x] Result: `pnpm deploy:aws` creates a working gateway. **Pause for the operator before the first deploy to their account**. Deployed to ap-southeast-2 on 2026-12-22 in 271 s, on the `nodejs26.x` runtime
 - [ ] Operator steps: run `pnpm --filter @gateway/infra exec cdk bootstrap` once. Create a SecureString with `aws ssm put-parameter`. Run `pnpm deploy:aws -c anthropicKeyParam=<name>` (or `openaiKeyParam`), then `pnpm seed:aws` (add `--provider openai` for an OpenAI alias). Pass the same `-c` flags on every later deploy, or that provider turns off
 - [ ] Unit: CDK assertion tests check the function URL is `RESPONSE_STREAM`, the tables have point-in-time recovery, CloudFront adds the secret header, and the function's environment holds no secret. Handler tests cover the 403 without the header, the 503, and usage stored before the Lambda invocation ends
-- [ ] Live: both SDKs call the CloudFront URL with a seeded caller and key. Pass when both stream real replies, usage lands in DynamoDB, and a call to the function URL that skips CloudFront is rejected. Search CloudWatch Logs for a unique word sent in a prompt. Pass when it's absent
-- [ ] Perf: metric is the gateway's added time to first token. Probe is 30 warm streaming calls through the gateway and 30 direct to the provider, same prompt, interleaved. Measure the direct baseline first. Fail when the p95 added time is over 300 ms. Report cold-start time on its own line
+- [x] Live: both SDKs call the CloudFront URL with a seeded caller and key. Pass when both stream real replies, usage lands in DynamoDB, and a call to the function URL that skips CloudFront is rejected. Search CloudWatch Logs for a unique word sent in a prompt. Pass when it's absent
+  - Result 2026-12-22, Anthropic SDK only (no OpenAI key yet): `create` and `stream` both answered from `claude-haiku-5-5`. The function URL without the header returned 403. The canary word had 0 hits in the log group. After 33 gateway calls the usage item read exactly 628/155, the sum of the replies' own usage. `apps/gateway/scripts/live-check.ts` reruns the SDK and perf parts
+- [x] Perf: metric is the gateway's added time to first token. Probe is 30 warm streaming calls through the gateway and 30 direct to the provider, same prompt, interleaved. Measure the direct baseline first. Fail when the p95 added time is over 300 ms. Report cold-start time on its own line
+  - Result 2026-12-22, Haiku 5.5 from WSL in Sydney, 30 rounds: direct p50 607 ms, p95 727 ms. Gateway p50 653 ms, p95 760 ms. Added p50 43 ms, p95 147 ms, so it passes. The added time is the CloudFront hop plus four DynamoDB reads before the upstream call. Cold start: 466 ms init, one sample
 
 ### PR4b: Bedrock as the Claude upstream
 
@@ -190,9 +192,8 @@ PR4 is split in two. PR4a deploys the gateway with the provider APIs as upstream
 
 ## Not proven yet
 
-- Nothing in PR4a has run in AWS yet. The first deploy is the first test of the IAM grants, the secret reference in the CloudFront header, and the function URL itself.
 - Whether the OpenAI SDK's `Authorization` header reaches the function through CloudFront's `AllViewerExceptHostHeader` policy (inferred from AWS docs, untested).
 - A non-streaming reply that takes over 120 seconds to start gets a 504 from CloudFront. A longer wait needs a quota increase.
-- Whether streaming through CloudFront keeps time to first token low. PR4a measures it.
+- Bedrock. The operator's account gets AccessDenied on Claude and a zero daily token quota on Amazon Nova, even after the Haiku 5.5 agreement showed AVAILABLE. PR4b waits on an AWS Support answer.
 - The OpenAI Responses API (`/v1/responses`). It's left out of the first version, and newer OpenAI tools may need it. It would be a follow-up after PR2.
 - One call can push a caller past their limit, because tokens are counted after the reply. That's accepted for a mockup.
