@@ -5,6 +5,7 @@
   "references": [
     { "path": "../packages/core" },
     { "path": "../packages/storage" },
-    { "path": "../apps/gateway" }
+    { "path": "../apps/gateway" },
+    { "path": "../apps/admin-api" }
   ]
 }
