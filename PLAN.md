@@ -80,7 +80,7 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 | PR4b | `apps/gateway/**`, `infra/**` |
 | PR5 | `apps/admin-api/**`, `packages/core/**`, `packages/storage/**`, `apps/gateway/src/contract.ts`, `infra/**`, root config |
 | PR6 | `apps/web/**`, `infra/**`, `apps/admin-api/src/**`, root config |
-| PR7 | `apps/web/**`, `apps/admin-api/**` |
+| PR7 | `apps/web/**`, `apps/admin-api/**`, `packages/core/**`, `infra/**`, root config |
 | PR8 | `README.md`, `docs/**`, `infra/bin/**` |
 
 ---
@@ -176,7 +176,7 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 - [x] CORS: the admin API now allows only the web page's URL and `http://localhost:5173`
 - [x] Sign-in uses `USER_PASSWORD_AUTH` over plain `fetch`. SRP would keep the password off the wire. It was skipped for a mockup. The ID and refresh tokens sit in `sessionStorage`, so script injected into the page could read them
 - [x] Types: the admin API contract exports its request and response types, and the web page uses them
-- [x] A person is created from their Cognito `sub`, which the admin copies from the Cognito console. The API has no user lookup
+- [x] A person is created from their Cognito `sub`. PR7 replaced pasting it with a list of users
 - [x] The callers list asks for usage once per caller, four at a time. That suits a mockup and not a large deployment
 - [x] Local dev: `ADMIN_API_URL=... USER_POOL_ID=... USER_POOL_CLIENT_ID=... pnpm --filter @gateway/web dev`
 - [x] Result: an admin runs the gateway from a browser. Creating a Cognito user still happens outside the page
@@ -190,11 +190,37 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 ### PR7: staff self-service (waits for operator review)
 
 - [ ] Depends on: PR6
-- [ ] Files: `apps/web/src/me/**`, `apps/admin-api/src/me.ts`
-- [ ] Change: a non-admin staff member signs in and sees their grants, their usage against their limit and its reset time. They can create or revoke their own key and create an app caller they own
-- [ ] Result: admins no longer hand out keys by hand
-- [ ] Unit: tests showing a staff member can't read or change another caller
-- [ ] Live: in a browser, a non-admin user creates a key and calls the gateway with it. Pass when their page shows the usage. Opening an admin URL directly returns 403
+- [x] Files: `apps/web/src/{me,components,pages}/**`, `apps/web/src/{api,app,auth,route}.ts*`, `apps/admin-api/{src,scripts}/**`, `packages/core/src/self-service.ts`, `infra/lib/{admin,create-user}.ts`, `infra/scripts/{create-user,create-admin}.ts`, root config
+- [x] Change: the same HTTP API serves `/me`. It needs a sign-in but not the `admins` group. Every other route still needs the group. The check is deny by default, so a new route is closed unless it is under `/me`
+- [x] Identity: the token's `sub` picks the person caller. A user with none gets 403 `no_caller` with their `sub`, to send to an admin. `POST /callers` now refuses a second person for one `sub`
+- [x] Ownership: `findOwned` in `apps/admin-api/src/me.ts` is the one rule. A person reaches their own caller and the apps they own. Anything else is 404, so other ids do not leak
+- [x] Routes: `GET /me`, `GET|POST /me/keys`, `DELETE /me/keys/:prefix`, `GET|POST /me/apps`, `GET|POST /me/apps/:id/keys`, `DELETE /me/apps/:id/keys/:prefix`. A suspended person or app gets no new key (409). Revoking still works
+- [x] Self-made apps: at least one of the owner's grants, none retired. The app copies the owner's limit. At most 5 apps per person
+- [x] Admin side: `GET /users` lists the Cognito users, and the new person form picks from it. The admin function may call `cognito-idp:ListUsers` on this pool only
+- [x] Web: a "My access" page. Admins see it as a third page. Staff see only it. An admin address opened by staff shows "Not available"
+- [x] Result: admins no longer hand out keys by hand
+
+Trade-offs, accepted for a mockup:
+
+- Each app gets the owner's limit again. A person with 5 apps can spend 6 times their own limit
+- The limit and grants are copied once. A later change to the owner does not reach their apps
+- Suspending a person stops their own keys and their new keys. Keys their apps already have keep working. Suspend each app as well
+- The 5 app cap is checked before the write. Requests sent at the same moment can pass it
+- Nobody can delete an app or change its owner, so a person at the cap stays there
+- The page shows the endpoint paths but not the gateway's URL. Staff need the URL from an admin
+- Every `/me` request scans the callers table
+
+Operator steps:
+
+1. Run `pnpm deploy:aws` with the same `-c` flags as before. It is needed for `/me`, `/users` and the new page
+2. Make a staff user with `USER_PASSWORD=... pnpm create-user --username <name> --caller --grant <alias> --limit 100000 --period day`. Without `--caller`, add the person on the Callers page
+3. Optional live check: `apps/admin-api/scripts/me-live-check.ts`. Its header lists the variables
+
+Checks:
+
+- [x] Unit: the app rules, the ownership rule, every `/me` route against another person's ids, admin routes refusing staff, the `ListUsers` grant
+- [x] Live against a local stack (2026-12-22): the synthesized admin bundle, DynamoDB Local, the fake provider and stand-ins for Cognito and the JWT authorizer. `create-user`, `me-live-check.ts` and `live-check.ts` passed. In headless Chromium a staff user made keys and an app, called the gateway and saw usage move. A revoked key was refused. Staff got 403 from `/callers`. An admin added a person from the user picker
+- [ ] Live on AWS: not deployed yet
 - [ ] Perf: n/a
 - [ ] Operator review before merge
 
