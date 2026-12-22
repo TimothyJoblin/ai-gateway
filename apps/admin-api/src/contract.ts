@@ -4,3 +4,5 @@ export { TABLE_ENV } from "@gateway/storage";
 
 /** The Cognito group whose members may call the admin API. */
 export const ADMIN_GROUP = "admins";
+
+export type * from "./responses.js";
