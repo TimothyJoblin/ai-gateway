@@ -81,7 +81,7 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 | PR5 | `apps/admin-api/**`, `packages/core/**`, `packages/storage/**`, `apps/gateway/src/contract.ts`, `infra/**`, root config |
 | PR6 | `apps/web/**`, `infra/**`, `apps/admin-api/src/**`, root config |
 | PR7 | `apps/web/**`, `apps/admin-api/**`, `packages/core/**`, `infra/**`, root config |
-| PR8 | `README.md`, `docs/**`, `infra/bin/**` |
+| PR8 | `README.md`, `docs/**`, `infra/lib/config.ts`, `PLAN.md` |
 
 ---
 
@@ -225,8 +225,9 @@ Checks:
 ### PR8: deploy guide
 
 - [ ] Depends on: PR7
-- [ ] Files: `README.md`, `docs/deploy.md`, `infra/bin/create-admin.ts`
-- [ ] Change: a guide that starts at a fresh AWS account and ends at a first admin user. It covers prerequisites, `pnpm deploy:aws`, setting provider keys, `create-admin`, pointing each SDK at the gateway, and teardown
+- [x] Files: `README.md`, `docs/{deploy,local,troubleshooting}.md`, `infra/lib/config.ts`, `PLAN.md`
+- [x] Change: a guide that starts at a fresh AWS account and ends at a first admin user and a streamed reply. It covers prerequisites, `cdk bootstrap`, provider keys in SSM, `pnpm deploy:aws`, `seed:aws`, `create-admin`, the web page, pointing each SDK at the gateway, staff users, redeploys, regions, cost, and teardown. `docs/local.md` covers the local gateway, and `docs/troubleshooting.md` collects the failures recorded here
+- [x] Region: the deploy and the scripts used `ap-southeast-2` whatever the operator set. They now read `AWS_REGION` first, and `-c region` and `--region` still win
 - [ ] Result: a stranger can deploy it from the README alone
 - [ ] Unit: n/a
 - [ ] Live: a fresh subagent follows only the README in a clean AWS account or region. Pass when it reaches a streamed reply through the gateway without reading the source
