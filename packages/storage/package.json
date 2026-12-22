@@ -1,0 +1,20 @@
+{
+  "name": "@gateway/storage",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "concurrency": "tsx scripts/concurrency.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
+    "@aws-sdk/lib-dynamodb": "^3.1194.0",
+    "@gateway/core": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
+  }
+}
