@@ -12,6 +12,7 @@
     "test": "vitest run",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
     "deploy:aws": "pnpm --filter @gateway/infra exec cdk deploy",
+    "seed:aws": "pnpm --filter @gateway/infra exec tsx scripts/seed.ts",
     "dev:gateway": "tsx apps/gateway/src/dev.ts",
     "dev:fake-provider": "tsx tools/fake-provider/src/main.ts"
   },
