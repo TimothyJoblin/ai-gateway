@@ -181,11 +181,11 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 - [x] Local dev: `ADMIN_API_URL=... USER_POOL_ID=... USER_POOL_CLIENT_ID=... pnpm --filter @gateway/web dev`
 - [x] Result: an admin runs the gateway from a browser. Creating a Cognito user still happens outside the page
 - [x] Unit: component tests for the usage bar and the alias status badge. Client tests for the token refresh and the new password challenge. CDK assertions for the closed bucket, origin access control and the CORS origins
-- [ ] Operator steps: run `pnpm deploy:aws` with the same `-c` flags as before, then open `WebUrl`
+- [x] Operator steps: run `pnpm deploy:aws` with the same `-c` flags as before, then open `WebUrl`. Deployed 2026-12-22 in 281 s
 - [x] Live, from `vite dev` in headless Chromium against the deployed admin API and gateway (2026-12-22): signed in, created a person and an app, saw each icon, created a key, called the gateway with it from a script and reloaded. The usage meter read the script's 753 tokens. Also drove limit and access edits, suspend, revoke, the alias lifecycle, a bulk move, a real token refresh and sign out
-- [ ] Live on the deployed page: not run, because this PR is not deployed. The `NEW_PASSWORD_REQUIRED` form has only its client test
+- [x] Live on the deployed page (2026-12-22): `/` and a deep link both return 200, and `/config.json` holds the deployed values. An admin API preflight from the page's origin is allowed, and one from another origin gets no `Access-Control-Allow-Origin`. In headless Chromium the admin signed in, all callers and the models page loaded, there were no console errors, and the side rail stayed full height after scrolling. The `NEW_PASSWORD_REQUIRED` form still has only its client test
 - [ ] Perf: n/a for a mockup admin page
-- [ ] Operator review before merge
+- [x] Operator review before merge. Approved from screenshots on 2026-12-22
 
 ### PR7: staff self-service (waits for operator review)
 
