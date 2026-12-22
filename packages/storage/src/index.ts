@@ -1,3 +1,4 @@
+export type { AdminReads } from "./admin-reads.js";
 export type { AdminWrites } from "./admin-writes.js";
 export { createDocumentClient } from "./client.js";
 export type { DynamoStore, DynamoStoreConfig } from "./dynamo-store.js";

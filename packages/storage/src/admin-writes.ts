@@ -8,7 +8,7 @@ export interface AdminWrites {
   putAlias(alias: ModelAlias): Promise<void>;
 }
 
-type StoreConfig = {
+export type StoreConfig = {
   readonly client: DynamoDBDocumentClient;
   readonly names: TableNames;
 };
