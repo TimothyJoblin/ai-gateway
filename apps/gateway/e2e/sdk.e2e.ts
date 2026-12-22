@@ -90,6 +90,7 @@ describe("real SDKs through the gateway", () => {
     expect(await anthropicText(anthropicClient(KEYS.ann))).toBe(
       "Hello from fake",
     );
+    await harness.settled();
     const after = await harness.usageOf("ann");
     expect(after.input - before.input).toBe(FAKE_USAGE.input);
     expect(after.output - before.output).toBe(FAKE_USAGE.output);
@@ -98,6 +99,7 @@ describe("real SDKs through the gateway", () => {
   it("streams an OpenAI call and records usage", async () => {
     const before = await harness.usageOf("ann");
     expect(await openaiText(openaiClient(KEYS.ann))).toBe("Hello from fake");
+    await harness.settled();
     const after = await harness.usageOf("ann");
     expect(after.input - before.input).toBe(FAKE_USAGE.input);
     expect(after.output - before.output).toBe(FAKE_USAGE.output);
@@ -106,6 +108,7 @@ describe("real SDKs through the gateway", () => {
   it("rejects the next Anthropic call with a 429 once the limit is hit", async () => {
     const client = anthropicClient(KEYS.limited);
     await anthropicText(client);
+    await harness.settled();
     await expect(anthropicText(client)).rejects.toMatchObject({
       status: 429,
       constructor: Anthropic.RateLimitError,
@@ -115,6 +118,7 @@ describe("real SDKs through the gateway", () => {
   it("rejects the next OpenAI call with a 429 once the limit is hit", async () => {
     const client = openaiClient(KEYS.limitedOpenai);
     await openaiText(client);
+    await harness.settled();
     await expect(openaiText(client)).rejects.toBeInstanceOf(
       OpenAI.RateLimitError,
     );

@@ -48,6 +48,7 @@ describe.each(providers)("$name proxy", (p) => {
       KEYS.ann,
     );
 
+    await h.settled();
     expect(await h.usageOf("ann")).toEqual(FAKE_USAGE);
   });
 
@@ -117,29 +118,59 @@ describe.each(providers)("$name proxy", (p) => {
     expect(await h.usageOf("ann")).toEqual({ input: 0, output: 0 });
   });
 
-  it("aborts the upstream fetch when the client disconnects", async () => {
-    let upstreamSignal: AbortSignal | undefined;
-    const h = createHarness({
-      fetch: async (_input, init) => {
-        const signal = init?.signal ?? undefined;
-        upstreamSignal = signal;
-        return new Promise<Response>((_resolve, reject) => {
-          signal?.addEventListener("abort", () => reject(signal.reason));
-        });
-      },
-    });
+  it("meters the full stream when the client disconnects after the first chunk", async () => {
+    const h = createHarness({ chunkDelayMs: 5 });
     const client = new AbortController();
-    const pending = h.post(
+    const res = await h.post(
       p.path,
-      { model: p.alias, messages: prompt },
+      { model: p.alias, messages: prompt, stream: true, ...p.extra },
       { "x-api-key": KEYS.ann },
       client.signal,
     );
-    await new Promise((r) => setTimeout(r, 10));
+    const reader = res.body?.getReader();
+    const first = await reader?.read();
+    expect(first?.done).toBe(false);
     client.abort();
-    await pending;
-    expect(upstreamSignal?.aborted).toBe(true);
+    await reader?.cancel();
+
+    await h.settled();
+    expect(await h.usageOf("ann")).toEqual(FAKE_USAGE);
+    expect(h.upstreamAborted()).toBe(false);
+    expect(h.parsedLogs()).toEqual([
+      expect.objectContaining({ status: 200, ...FAKE_USAGE }),
+    ]);
   });
+
+  it.each([false, true])(
+    "returns the full reply when recording usage fails (stream=%s)",
+    async (stream) => {
+      const h = createHarness({ failAddUsage: true });
+      const res = await h.post(p.path, {
+        model: p.alias,
+        messages: prompt,
+        stream,
+        ...p.extra,
+      });
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).toContain("Hello");
+      if (stream) {
+        expect(text).toContain(
+          p.name === "anthropic" ? "message_stop" : "[DONE]",
+        );
+      } else {
+        expect(JSON.parse(text)).toMatchObject({ model: p.upstreamModel });
+      }
+      await h.settled();
+      expect(h.parsedLogs()).toEqual([
+        expect.objectContaining({
+          status: 200,
+          ...FAKE_USAGE,
+          usageError: true,
+        }),
+      ]);
+    },
+  );
 });
 
 describe("openai stream options", () => {
@@ -203,6 +234,7 @@ describe("stream splitting through the gateway", () => {
       stream: true,
     });
     expect(await res.text()).toBe(line);
+    await h.settled();
     expect(await h.usageOf("ann")).toEqual({ input: 11, output: 7 });
   });
 });
@@ -379,6 +411,7 @@ describe("logging", () => {
       "x-api-key": `${word}-key`,
     });
 
+    await h.settled();
     expect(h.logs.length).toBe(6);
     const all = h.logs.join("\n");
     for (const secret of [

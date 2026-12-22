@@ -41,6 +41,7 @@ const app = createGatewayApp({
   providers,
   now: () => new Date(),
   log: jsonLogger(),
+  waitUntil: () => {},
 });
 
 serve({ fetch: app.fetch, port }, (info) => {

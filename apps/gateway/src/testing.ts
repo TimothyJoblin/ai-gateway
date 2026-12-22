@@ -106,12 +106,15 @@ export function createHarness(
     fetch?: GatewayDeps["fetch"];
     upstreamUrl?: string;
     chunkDelayMs?: number;
+    failAddUsage?: boolean;
   } = {},
 ) {
   const upstreamUrl = options.upstreamUrl ?? "http://fake";
   const store = createMemoryStore({ callers, aliases, keys });
   const upstream: FakeRequest[] = [];
   const logs: string[] = [];
+  const pending: Promise<void>[] = [];
+  const upstreamSignals: AbortSignal[] = [];
   const fake = createFakeProviderApp({
     onRequest: (r) => upstream.push(r),
     ...(options.chunkDelayMs === undefined
@@ -119,17 +122,28 @@ export function createHarness(
       : { chunkDelayMs: options.chunkDelayMs }),
   });
   const gateway = createGatewayApp({
-    store,
+    store: options.failAddUsage
+      ? {
+          ...store,
+          addUsage: async () => {
+            throw new Error("store down");
+          },
+        }
+      : store,
     providers: {
       anthropic: { baseUrl: upstreamUrl, apiKey: FAKE_PROVIDER_KEY },
       openai: { baseUrl: upstreamUrl, apiKey: FAKE_PROVIDER_KEY },
     },
     now: () => NOW,
     log: jsonLogger((line) => logs.push(line)),
+    waitUntil: (done) => pending.push(done),
     fetch:
       options.fetch ??
       (options.upstreamUrl === undefined ? undefined : globalThis.fetch) ??
-      (async (input, init) => fake.fetch(new Request(input, init))),
+      (async (input, init) => {
+        if (init?.signal) upstreamSignals.push(init.signal);
+        return fake.fetch(new Request(input, init));
+      }),
   });
 
   const usageOf = async (name: keyof typeof KEYS) => {
@@ -149,18 +163,26 @@ export function createHarness(
     body: unknown,
     headers: Record<string, string> = { "x-api-key": KEYS.ann },
     signal?: AbortSignal,
-  ) =>
-    gateway.fetch(
-      new Request(`http://gateway${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...headers },
-        body: typeof body === "string" ? body : JSON.stringify(body),
-        ...(signal === undefined ? {} : { signal }),
-      }),
-    );
+  ) => {
+    const request = new Request(`http://gateway${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+    if (signal !== undefined) {
+      Object.defineProperty(request, "signal", { value: signal });
+    }
+    return gateway.fetch(request);
+  };
 
   const parsedLogs = (): GatewayLog[] =>
     logs.map((l) => JSON.parse(l) as GatewayLog);
+
+  const settled = async () => {
+    await Promise.all(pending);
+  };
+
+  const upstreamAborted = () => upstreamSignals.some((s) => s.aborted);
 
   return {
     gateway,
@@ -168,6 +190,8 @@ export function createHarness(
     upstream,
     logs,
     parsedLogs,
+    settled,
+    upstreamAborted,
     usageOf,
     seedUsage,
     post,
