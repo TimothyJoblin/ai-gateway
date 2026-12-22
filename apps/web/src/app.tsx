@@ -1,15 +1,16 @@
-import { Boxes, LogOut, Users } from "lucide-react";
+import { Boxes, CircleUser, LogOut, Users } from "lucide-react";
 import { useMemo, useState } from "react";
-import { createApi } from "./api.js";
-import { createSession, type Session } from "./auth.js";
+import { type Api, createApi } from "./api.js";
+import { createSession, isAdmin, type Session } from "./auth.js";
 import { Brand } from "./components/brand.js";
 import { ErrorNote } from "./components/dialog.js";
 import type { Config } from "./config.js";
 import { useDirectory } from "./directory.js";
+import { MePage } from "./me/page.js";
 import { CallersPage } from "./pages/callers.js";
 import { ModelsPage } from "./pages/models.js";
 import { SignInPage } from "./pages/sign-in.js";
-import { useRoute } from "./route.js";
+import { type Route, useRoute } from "./route.js";
 
 export function App({ config }: { readonly config: Config }) {
   const [signedIn, setSignedIn] = useState<boolean>();
@@ -21,10 +22,13 @@ export function App({ config }: { readonly config: Config }) {
   );
 }
 
-const PAGES = [
+const MY_ACCESS = { page: "me", label: "My access", icon: CircleUser };
+
+const ADMIN_PAGES = [
   { page: "callers", label: "Callers", icon: Users },
   { page: "models", label: "Models", icon: Boxes },
-] as const;
+  MY_ACCESS,
+];
 
 function Console({
   config,
@@ -37,23 +41,25 @@ function Console({
     () => createApi(config.adminApiUrl, session),
     [config, session],
   );
-  const directory = useDirectory(api);
   const route = useRoute();
-  const { data, error, reload } = directory;
+  // Read on each render, so a refreshed token with new groups takes effect.
+  const admin = isAdmin(session.idToken());
+  const home = admin ? "callers" : "me";
+  const page = route.page === "home" ? home : route.page;
 
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
         <Brand />
         <ul>
-          {PAGES.map(({ page, label, icon: Icon }) => (
-            <li key={page}>
+          {(admin ? ADMIN_PAGES : [MY_ACCESS]).map((item) => (
+            <li key={item.page}>
               <a
-                href={`#/${page}`}
-                aria-current={route.page === page ? "page" : undefined}
+                href={`#/${item.page}`}
+                aria-current={page === item.page ? "page" : undefined}
               >
-                <Icon size={18} aria-hidden="true" />
-                {label}
+                <item.icon size={18} aria-hidden="true" />
+                {item.label}
               </a>
             </li>
           ))}
@@ -64,26 +70,59 @@ function Console({
         </button>
       </nav>
       <main>
-        <ErrorNote message={error} />
-        {data === undefined ? (
-          error === undefined ? (
-            <p className="loading">Loading callers and models…</p>
-          ) : (
-            <button type="button" className="button" onClick={reload}>
-              Try again
-            </button>
-          )
-        ) : route.page === "models" ? (
-          <ModelsPage api={api} directory={data} reload={reload} />
+        {page === "me" ? (
+          <MePage api={api} />
+        ) : admin ? (
+          <AdminPages api={api} route={route} />
         ) : (
-          <CallersPage
-            api={api}
-            directory={data}
-            reload={reload}
-            selectedId={route.callerId}
-          />
+          <NotAvailable />
         )}
       </main>
     </div>
+  );
+}
+
+function AdminPages({
+  api,
+  route,
+}: {
+  readonly api: Api;
+  readonly route: Route;
+}) {
+  const { data, error, reload } = useDirectory(api);
+  return (
+    <>
+      <ErrorNote message={error} />
+      {data === undefined ? (
+        error === undefined ? (
+          <p className="loading">Loading callers and models…</p>
+        ) : (
+          <button type="button" className="button" onClick={reload}>
+            Try again
+          </button>
+        )
+      ) : route.page === "models" ? (
+        <ModelsPage api={api} directory={data} reload={reload} />
+      ) : (
+        <CallersPage
+          api={api}
+          directory={data}
+          reload={reload}
+          selectedId={route.page === "callers" ? route.callerId : undefined}
+        />
+      )}
+    </>
+  );
+}
+
+function NotAvailable() {
+  return (
+    <section className="me">
+      <h1>Not available</h1>
+      <p>This page is for gateway admins.</p>
+      <p>
+        <a href="#/me">Go to My access</a>
+      </p>
+    </section>
   );
 }

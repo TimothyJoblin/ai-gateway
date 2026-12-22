@@ -1,4 +1,4 @@
-import type { ModelAlias } from "@gateway/core";
+import type { GrantView } from "@gateway/admin-api/contract";
 import { Ban, CircleCheck, TriangleAlert } from "lucide-react";
 
 const BADGE = {
@@ -7,7 +7,7 @@ const BADGE = {
   retired: { icon: Ban, label: "Retired" },
 } as const;
 
-export function AliasStatusBadge({ alias }: { readonly alias: ModelAlias }) {
+export function AliasStatusBadge({ alias }: { readonly alias: GrantView }) {
   const { icon: Icon, label } = BADGE[alias.status];
   return (
     <span className={`badge badge-${alias.status}`}>
