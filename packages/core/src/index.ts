@@ -1,3 +1,5 @@
+export type { AliasChange, MoveError, TransitionError } from "./admin.js";
+export { moveGrants, newCallerId, transitionAlias } from "./admin.js";
 export type {
   AuthorizeInput,
   Decision,
