@@ -1,11 +1,8 @@
 {
   "files": [],
   "references": [
-    {
-      "path": "packages/core"
-    },
-    {
-      "path": "tools/fake-provider"
-    }
+    { "path": "packages/core" },
+    { "path": "tools/fake-provider" },
+    { "path": "apps/gateway" }
   ]
 }
