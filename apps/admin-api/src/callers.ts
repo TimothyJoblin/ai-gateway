@@ -12,11 +12,17 @@ import {
 import { Hono } from "hono";
 import { invalidRequest, notFound } from "./errors.js";
 import { parse, parseBody } from "./request.js";
+import type {
+  CallersResponse,
+  CreatedKeyResponse,
+  KeysResponse,
+  KeyView,
+  UsageResponse,
+} from "./responses.js";
 import { callerPatch, newCaller, usageQuery } from "./schemas.js";
 import type { AdminDeps } from "./store.js";
 
-/** A key as admins see it. The hash stays in the table. */
-function keyView({ prefix, createdAt, revokedAt }: ApiKeyRecord) {
+function keyView({ prefix, createdAt, revokedAt }: ApiKeyRecord): KeyView {
   return {
     prefix,
     createdAt,
@@ -52,7 +58,7 @@ export function callerRoutes({ store, now }: AdminDeps): Hono {
     const callers = await store.listCallers();
     return c.json({
       callers: callers.sort((a, b) => a.id.localeCompare(b.id)),
-    });
+    } satisfies CallersResponse);
   });
 
   routes.post("/", async (c) => {
@@ -86,7 +92,7 @@ export function callerRoutes({ store, now }: AdminDeps): Hono {
     const caller = await find(c.req.param("id"));
     const keys = await store.listKeys(caller.id);
     keys.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return c.json({ keys: keys.map(keyView) });
+    return c.json({ keys: keys.map(keyView) } satisfies KeysResponse);
   });
 
   routes.post("/:id/keys", async (c) => {
@@ -100,7 +106,7 @@ export function callerRoutes({ store, now }: AdminDeps): Hono {
     });
     // The only time the key leaves the function.
     c.header("cache-control", "no-store");
-    return c.json({ key: raw, prefix }, 201);
+    return c.json({ key: raw, prefix } satisfies CreatedKeyResponse, 201);
   });
 
   routes.delete("/:id/keys/:prefix", async (c) => {
@@ -131,7 +137,7 @@ export function callerRoutes({ store, now }: AdminDeps): Hono {
       output,
       limit,
       resetAt: limit === null ? null : resetAt(limit.period, at).toISOString(),
-    });
+    } satisfies UsageResponse);
   });
 
   return routes;

@@ -13,6 +13,7 @@ import {
   transitionRejected,
 } from "./errors.js";
 import { parseBody } from "./request.js";
+import type { ModelsResponse, MoveResponse } from "./responses.js";
 import { aliasPatch, grantMove, newAlias } from "./schemas.js";
 import type { AdminDeps } from "./store.js";
 
@@ -30,7 +31,9 @@ export function modelRoutes({ store }: AdminDeps): Hono {
 
   routes.get("/", async (c) => {
     const models = await store.listAliases();
-    return c.json({ models: models.sort((a, b) => a.id.localeCompare(b.id)) });
+    return c.json({
+      models: models.sort((a, b) => a.id.localeCompare(b.id)),
+    } satisfies ModelsResponse);
   });
 
   routes.post("/", async (c) => {
@@ -67,7 +70,7 @@ export function modelRoutes({ store }: AdminDeps): Hono {
     if (!result.ok) throw moveRejected(result.error);
     // One put per caller. A failure partway is finished by sending it again.
     for (const caller of result.value) await store.putCaller(caller);
-    return c.json({ moved: result.value.length });
+    return c.json({ moved: result.value.length } satisfies MoveResponse);
   });
 
   return routes;

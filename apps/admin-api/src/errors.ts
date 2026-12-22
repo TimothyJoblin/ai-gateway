@@ -1,4 +1,5 @@
 import type { MoveError, TransitionError } from "@gateway/core";
+import type { ErrorResponse } from "./responses.js";
 
 export class ApiError extends Error {
   override readonly name = "ApiError";
@@ -12,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-export function errorBody(code: string, message: string) {
+export function errorBody(code: string, message: string): ErrorResponse {
   return { error: { code, message } };
 }
 
