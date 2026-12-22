@@ -3,7 +3,6 @@ import {
   type Caller,
   callerId,
   hashApiKey,
-  MAX_APPS_PER_PERSON,
   type Person,
   periodKeyFromString,
 } from "@gateway/core";
@@ -252,6 +251,7 @@ describe("other callers", () => {
 
   it.each([
     ["GET", "/callers"],
+    ["POST", "/callers"],
     ["GET", "/callers/ann/keys"],
     ["PATCH", "/callers/ann"],
     ["GET", "/models"],
@@ -308,60 +308,16 @@ describe("my keys", () => {
   });
 });
 
-describe("POST /me/apps", () => {
-  const appsOfAnn = () =>
-    [...api.callers.values()].filter(
-      (caller) => caller.kind === "app" && caller.ownerId === ann.id,
-    );
+describe("apps", () => {
+  it("cannot be made by staff, so nobody raises their own limit", async () => {
+    const before = [...api.callers.values()];
 
-  it("makes an app I own with my limit", async () => {
-    const { status, body } = await call("POST", "/me/apps", {
+    const { status } = await call("POST", "/me/apps", {
       name: "Report bot",
-      grants: [claude, claude],
-    });
-    const { id } = body as { id: string };
-
-    expect(status).toBe(201);
-    expect(api.callers.get(id)).toEqual({
-      kind: "app",
-      id,
-      name: "Report bot",
-      ownerId: "ann",
       grants: [claude],
-      limit: { tokens: 1000, period: "day" },
-      status: "active",
-    });
-  });
-
-  it.each([
-    ["a model I lack", { grants: [gpt] }, 400, "grant_not_held"],
-    ["a retired model", { grants: [gone] }, 400, "grant_retired"],
-    ["no models", { grants: [] }, 400, "invalid_request"],
-    ["another owner", { ownerId: "ben" }, 400, "invalid_request"],
-    ["its own limit", { limit: null }, 400, "invalid_request"],
-  ])("refuses %s", async (_name, change, status, code) => {
-    const response = await call("POST", "/me/apps", {
-      name: "Bot",
-      grants: [claude],
-      ...change,
     });
 
-    expect(response.status).toBe(status);
-    expect(response.body).toMatchObject({ error: { code } });
-    expect(appsOfAnn()).toHaveLength(1);
-  });
-
-  it("stops at the cap", async () => {
-    const make = () =>
-      call("POST", "/me/apps", { name: "Bot", grants: [claude] });
-    for (let n = appsOfAnn().length; n < MAX_APPS_PER_PERSON; n++) {
-      expect((await make()).status).toBe(201);
-    }
-
-    const { status, body } = await make();
-
-    expect(status).toBe(409);
-    expect(body).toMatchObject({ error: { code: "too_many_apps" } });
-    expect(appsOfAnn()).toHaveLength(MAX_APPS_PER_PERSON);
+    expect(status).toBe(404);
+    expect([...api.callers.values()]).toEqual(before);
   });
 });

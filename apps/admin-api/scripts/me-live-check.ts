@@ -1,15 +1,16 @@
 // Drives self-service end to end as a member of staff: reads `/me`, makes a
-// key, calls the gateway with it, watches usage move, makes an app and its key,
-// then tries to reach someone else. It revokes the keys it made. Its app stays
-// and is used again, because staff cannot delete apps and may have only five.
+// key, calls the gateway with it, watches usage move, makes a key for an app an
+// admin made for them, checks they cannot make an app, then tries to reach
+// someone else. It revokes the keys it made.
 //
 //   ADMIN_API_URL=... GATEWAY_URL=... USER_POOL_CLIENT_ID=... \
-//   STAFF_USERNAME=... STAFF_PASSWORD=... OTHER_CALLER_ID=... \
+//   STAFF_USERNAME=... STAFF_PASSWORD=... OWNED_APP_ID=... OTHER_CALLER_ID=... \
 //   tsx apps/admin-api/scripts/me-live-check.ts
 //
 // The staff user needs a caller granted an Anthropic alias, which
-// `create-user --caller --grant <alias>` sets up. OTHER_CALLER_ID is any
-// caller that is not theirs, such as an admin's. Optional: AWS_REGION.
+// `create-user --caller --grant <alias>` sets up. OWNED_APP_ID is an app they
+// own, which an admin creates beforehand on the Callers page. OTHER_CALLER_ID
+// is any caller that is not theirs, such as an admin's. Optional: AWS_REGION.
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { accessToken, apiClient, check, env, step } from "./support.js";
@@ -19,10 +20,9 @@ const gatewayUrl = env("GATEWAY_URL").replace(/\/$/, "");
 const clientId = env("USER_POOL_CLIENT_ID");
 const username = env("STAFF_USERNAME");
 const password = env("STAFF_PASSWORD");
+const ownedApp = env("OWNED_APP_ID");
 const otherCaller = env("OTHER_CALLER_ID");
 const region = env("AWS_REGION", "ap-southeast-2");
-
-const APP_NAME = "me-live-check";
 
 const grant = z.object({
   id: z.string(),
@@ -31,8 +31,7 @@ const grant = z.object({
 });
 const usage = z.object({ input: z.number(), output: z.number() });
 const me = z.object({ grants: z.array(grant), usage });
-const app = z.object({ id: z.string(), name: z.string() });
-const apps = z.object({ apps: z.array(app) });
+const apps = z.object({ apps: z.array(z.object({ id: z.string() })) });
 const createdKey = z.object({ key: z.string(), prefix: z.string() });
 const anything = z.unknown();
 
@@ -79,20 +78,28 @@ try {
     }
   });
 
-  const own = await step("find or create my app", async () => {
+  await step("the app an admin made is mine", async () => {
     const list = await call(apps, "GET", "/me/apps");
-    return (
-      list.apps.find((a) => a.name === APP_NAME) ??
-      (await call(app, "POST", "/me/apps", {
-        name: APP_NAME,
-        grants: [alias],
-      }))
+    check(
+      list.apps.some((a) => a.id === ownedApp),
+      `${ownedApp} is not among my apps`,
     );
   });
   await step("create my app's key", async () => {
-    const path = `/me/apps/${own.id}/keys`;
+    const path = `/me/apps/${encodeURIComponent(ownedApp)}/keys`;
     const made = await call(createdKey, "POST", path);
     revoke.push(`${path}/${made.prefix}`);
+  });
+  await step("I cannot create an app", async () => {
+    const { status } = await send("POST", "/me/apps", {
+      name: "me-live-check",
+      grants: [alias],
+    });
+    check(
+      status === 404 || status === 405,
+      `POST /me/apps answered ${status}, not 404 or 405`,
+    );
+    console.log(`      POST /me/apps answered ${status}`);
   });
 
   const refused = async (path: string, status: number, method = "GET") => {

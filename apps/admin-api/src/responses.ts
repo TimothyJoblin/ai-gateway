@@ -13,7 +13,6 @@ import type {
   callerPatch,
   newAlias,
   newCaller,
-  newOwnApp,
 } from "./schemas.js";
 import type { PoolUser } from "./store.js";
 
@@ -21,7 +20,6 @@ export type NewCallerRequest = z.input<typeof newCaller>;
 export type CallerPatchRequest = z.input<typeof callerPatch>;
 export type NewAliasRequest = z.input<typeof newAlias>;
 export type AliasPatchRequest = z.input<typeof aliasPatch>;
-export type NewOwnAppRequest = z.input<typeof newOwnApp>;
 
 /** A key as admins see it. The hash stays in the table. */
 export type KeyView = Pick<ApiKeyRecord, "prefix" | "createdAt" | "revokedAt">;
@@ -62,7 +60,6 @@ export type MyAppView = Pick<Caller, "id" | "name" | "status"> & {
 };
 export type MyAppsResponse = {
   readonly apps: readonly MyAppView[];
-  readonly maxApps: number;
 };
 /** The 403 for a signed-in user whom no caller stands for yet. */
 export type NoCallerResponse = ErrorResponse & { readonly sub: string };

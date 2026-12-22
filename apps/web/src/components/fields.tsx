@@ -1,5 +1,4 @@
-import type { GrantView } from "@gateway/admin-api/contract";
-import type { Limit, LimitPeriod } from "@gateway/core";
+import type { Limit, LimitPeriod, ModelAlias } from "@gateway/core";
 import { AliasStatusBadge } from "./alias-status-badge.js";
 
 /** A limit while it is being typed. */
@@ -75,7 +74,7 @@ export function GrantFields({
   value,
   onChange,
 }: {
-  readonly models: readonly GrantView[];
+  readonly models: readonly ModelAlias[];
   readonly value: readonly string[];
   readonly onChange: (value: string[]) => void;
 }) {

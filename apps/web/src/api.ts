@@ -9,10 +9,8 @@ import type {
   ModelsResponse,
   MoveResponse,
   MyAppsResponse,
-  MyAppView,
   NewAliasRequest,
   NewCallerRequest,
-  NewOwnAppRequest,
   NoCallerResponse,
   UsageResponse,
   UsersResponse,
@@ -117,8 +115,6 @@ export function createApi(baseUrl: string, session: Session) {
     me: () => request<MeResponse>("GET", "/me"),
     myKeys: () => keySource("/me/keys"),
     myApps: () => request<MyAppsResponse>("GET", "/me/apps"),
-    createMyApp: (input: NewOwnAppRequest) =>
-      request<MyAppView>("POST", "/me/apps", input),
     myAppKeys: (id: string) =>
       keySource(`/me/apps/${encodeURIComponent(id)}/keys`),
   };

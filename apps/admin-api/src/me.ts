@@ -1,20 +1,10 @@
 // Self-service for staff. Who is asking comes from the token, never from the
 // request, and every caller a handler touches comes out of `findOwned`.
-import {
-  type AliasId,
-  type App,
-  type Caller,
-  MAX_APPS_PER_PERSON,
-  type ModelAlias,
-  newCallerId,
-  newOwnedApp,
-  type Person,
-} from "@gateway/core";
+import type { AliasId, App, Caller, ModelAlias, Person } from "@gateway/core";
 import { Hono } from "hono";
 import { signedInSub } from "./auth.js";
-import { ApiError, errorBody, notFound, selfAppRejected } from "./errors.js";
+import { ApiError, errorBody, notFound } from "./errors.js";
 import { createKey, listKeys, revokeKey } from "./keys.js";
-import { parseBody } from "./request.js";
 import type {
   GrantView,
   MeResponse,
@@ -22,7 +12,6 @@ import type {
   MyAppView,
   NoCallerResponse,
 } from "./responses.js";
-import { newOwnApp } from "./schemas.js";
 import type { AdminDeps } from "./store.js";
 import { usageOf } from "./usage.js";
 
@@ -152,28 +141,7 @@ export function meRoutes(deps: AdminDeps): Hono<Env> {
     // One at a time. A person has few apps, and Lambda concurrency is scarce.
     const apps: MyAppView[] = [];
     for (const app of mine) apps.push(await appView(app, aliases));
-    return c.json({
-      apps,
-      maxApps: MAX_APPS_PER_PERSON,
-    } satisfies MyAppsResponse);
-  });
-
-  routes.post("/apps", async (c) => {
-    const { person, callers } = c.var;
-    const { name, grants } = await parseBody(c, newOwnApp);
-    const aliases = await store.listAliases();
-    const result = newOwnedApp(person, {
-      id: newCallerId(name),
-      name,
-      grants,
-      aliases,
-      ownedApps: callers.filter(
-        (caller) => caller.kind === "app" && caller.ownerId === person.id,
-      ).length,
-    });
-    if (!result.ok) throw selfAppRejected(result.error);
-    await store.putCaller(result.value);
-    return c.json(await appView(result.value, aliases), 201);
+    return c.json({ apps } satisfies MyAppsResponse);
   });
 
   routes.get("/apps/:id/keys", (c) => {
