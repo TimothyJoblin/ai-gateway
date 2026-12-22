@@ -10,19 +10,10 @@
 // Optional: AWS_REGION, MODEL_A, MODEL_B.
 import { randomBytes } from "node:crypto";
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
-import {
-  CognitoIdentityProviderClient,
-  InitiateAuthCommand,
-} from "@aws-sdk/client-cognito-identity-provider";
 import { z } from "zod";
+import { accessToken, apiClient, check, env, step } from "./support.js";
 
-function env(name: string, fallback?: string): string {
-  const value = process.env[name] || fallback;
-  if (!value) throw new Error(`missing environment variable ${name}`);
-  return value;
-}
-
-const adminUrl = env("ADMIN_API_URL").replace(/\/$/, "");
+const adminUrl = env("ADMIN_API_URL");
 const gatewayUrl = env("GATEWAY_URL").replace(/\/$/, "");
 const clientId = env("USER_POOL_CLIENT_ID");
 const username = env("ADMIN_USERNAME");
@@ -32,57 +23,10 @@ const modelA = env("MODEL_A", "claude-haiku-5-5");
 const modelB = env("MODEL_B", "claude-sonnet-5-5");
 if (modelA === modelB) throw new Error("MODEL_A and MODEL_B must differ");
 
-function check(ok: boolean, message: string): asserts ok {
-  if (!ok) throw new Error(message);
-}
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  try {
-    const value = await run();
-    console.log(`PASS  ${name}`);
-    return value;
-  } catch (error) {
-    console.log(`FAIL  ${name}`);
-    throw error;
-  }
-}
-
-const token = await step("sign in with USER_PASSWORD_AUTH", async () => {
-  const { AuthenticationResult } = await new CognitoIdentityProviderClient({
-    region,
-  }).send(
-    new InitiateAuthCommand({
-      ClientId: clientId,
-      AuthFlow: "USER_PASSWORD_AUTH",
-      AuthParameters: { USERNAME: username, PASSWORD: password },
-    }),
-  );
-  const access = AuthenticationResult?.AccessToken;
-  check(access !== undefined, "Cognito returned no access token");
-  return access;
-});
-
-async function admin<T>(
-  schema: z.ZodType<T>,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  const response = await fetch(`${adminUrl}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const text = await response.text();
-  check(
-    response.ok,
-    `${method} ${path} answered ${response.status}: ${text.slice(0, 500)}`,
-  );
-  return schema.parse(JSON.parse(text));
-}
+const token = await step("sign in with USER_PASSWORD_AUTH", () =>
+  accessToken(region, clientId, username, password),
+);
+const { call: admin } = apiClient(adminUrl, token);
 
 const anything = z.unknown();
 const withId = z.object({ id: z.string() });
