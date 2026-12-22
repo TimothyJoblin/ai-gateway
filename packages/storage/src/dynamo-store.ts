@@ -1,8 +1,4 @@
-import {
-  type DynamoDBDocumentClient,
-  GetCommand,
-  UpdateCommand,
-} from "@aws-sdk/lib-dynamodb";
+import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import {
   aliasId,
   type CallerId,
@@ -11,16 +7,18 @@ import {
   type KeyHash,
   type PeriodKey,
 } from "@gateway/core";
-import { type AdminWrites, createAdminWrites } from "./admin-writes.js";
+import { type AdminReads, createAdminReads } from "./admin-reads.js";
+import {
+  type AdminWrites,
+  createAdminWrites,
+  type StoreConfig,
+} from "./admin-writes.js";
 import { parseAlias, parseCaller, parseKey, parseUsage } from "./parse.js";
-import { type TableNames, tables } from "./tables.js";
+import { tables } from "./tables.js";
 
-export type DynamoStoreConfig = {
-  readonly client: DynamoDBDocumentClient;
-  readonly names: TableNames;
-};
+export type DynamoStoreConfig = StoreConfig;
 
-export type DynamoStore = GatewayStore & AdminWrites;
+export type DynamoStore = GatewayStore & AdminWrites & AdminReads;
 
 export function createDynamoStore(config: DynamoStoreConfig): DynamoStore {
   const { client, names } = config;
@@ -37,6 +35,7 @@ export function createDynamoStore(config: DynamoStoreConfig): DynamoStore {
 
   return {
     ...createAdminWrites(config),
+    ...createAdminReads(config),
 
     async getKey(hash: KeyHash) {
       const item = await getItem(names.keys, { [tables.keys.pk]: hash });
