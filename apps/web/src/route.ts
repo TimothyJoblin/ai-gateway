@@ -1,15 +1,17 @@
 import { useSyncExternalStore } from "react";
 
 export type Route =
+  /** No page named. What it shows depends on who signed in. */
+  | { readonly page: "home" }
+  | { readonly page: "me" }
   | { readonly page: "callers"; readonly callerId?: string }
   | { readonly page: "models" };
 
 export function parseRoute(hash: string): Route {
   const [page, id] = hash.replace(/^#\/?/, "").split("/");
-  if (page === "models") return { page: "models" };
-  return page === "callers" && id
-    ? { page: "callers", callerId: decodeURIComponent(id) }
-    : { page: "callers" };
+  if (page === "me" || page === "models") return { page };
+  if (page !== "callers") return { page: "home" };
+  return id ? { page, callerId: decodeURIComponent(id) } : { page };
 }
 
 export function callerHref(id: string): string {

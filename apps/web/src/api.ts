@@ -3,13 +3,17 @@ import type {
   CallerPatchRequest,
   CallersResponse,
   CreatedKeyResponse,
-  ErrorResponse,
   KeysResponse,
   KeyView,
+  MeResponse,
   ModelsResponse,
   MoveResponse,
+  MyAppsResponse,
+  MyAppView,
   NewAliasRequest,
   NewCallerRequest,
+  NewOwnAppRequest,
+  NoCallerResponse,
   UsageResponse,
 } from "@gateway/admin-api/contract";
 import type { Caller, ModelAlias } from "@gateway/core";
@@ -18,23 +22,33 @@ import type { Session } from "./auth.js";
 export class ApiError extends Error {
   override readonly name = "ApiError";
   readonly status: number;
+  readonly code: string | undefined;
+  /** The signed-in user's id, sent when no caller stands for them yet. */
+  readonly sub: string | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(
+    status: number,
+    message: string,
+    detail: { code?: string | undefined; sub?: string | undefined } = {},
+  ) {
     super(message);
     this.status = status;
+    this.code = detail.code;
+    this.sub = detail.sub;
   }
 }
 
 /** The function's errors carry `error.message`. API Gateway's own do not. */
 async function failure(response: Response): Promise<ApiError> {
   const body = (await response.json().catch(() => ({}))) as Partial<
-    ErrorResponse & { readonly message: string }
+    NoCallerResponse & { readonly message: string }
   >;
   return new ApiError(
     response.status,
     body.error?.message ??
       body.message ??
       `The admin API answered ${response.status}`,
+    { code: body.error?.code, sub: body.sub },
   );
 }
 
@@ -98,6 +112,13 @@ export function createApi(baseUrl: string, session: Session) {
       request<ModelAlias>("PATCH", model(id), patch),
     moveCallers: (from: string, to: string) =>
       request<MoveResponse>("POST", `${model(from)}/move`, { to }),
+    me: () => request<MeResponse>("GET", "/me"),
+    myKeys: () => keySource("/me/keys"),
+    myApps: () => request<MyAppsResponse>("GET", "/me/apps"),
+    createMyApp: (input: NewOwnAppRequest) =>
+      request<MyAppView>("POST", "/me/apps", input),
+    myAppKeys: (id: string) =>
+      keySource(`/me/apps/${encodeURIComponent(id)}/keys`),
   };
 }
 

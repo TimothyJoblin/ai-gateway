@@ -106,6 +106,34 @@ export async function setNewPassword(
   return signedIn(result, challenge.username);
 }
 
+const ADMIN_GROUP =
+  "admins" satisfies typeof import("@gateway/admin-api/contract").ADMIN_GROUP;
+
+const idClaims = z.object({
+  "cognito:groups": z.array(z.string()).optional(),
+});
+
+/**
+ * Whether to show the admin pages. It only reads the token, which proves
+ * nothing. The API checks the group on every admin call.
+ */
+export function isAdmin(idToken: string | undefined): boolean {
+  const payload = idToken?.split(".")[1];
+  if (payload === undefined) return false;
+  try {
+    const json: unknown = JSON.parse(
+      atob(payload.replaceAll("-", "+").replaceAll("_", "/")),
+    );
+    return (
+      idClaims
+        .safeParse(json)
+        .data?.["cognito:groups"]?.includes(ADMIN_GROUP) ?? false
+    );
+  } catch {
+    return false;
+  }
+}
+
 const STORAGE_KEY = "gateway-admin.tokens";
 const stored = z.object({ idToken: z.string(), refreshToken: z.string() });
 
