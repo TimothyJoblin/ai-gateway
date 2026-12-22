@@ -26,16 +26,13 @@ afterEach(() => vi.unstubAllGlobals());
 describe("loadMyAccess", () => {
   it("joins my access with my apps", async () => {
     answer(200, (path) =>
-      path === "/me"
-        ? { person: { id: "ann" } }
-        : { apps: [{ id: "bot" }], maxApps: 5 },
+      path === "/me" ? { person: { id: "ann" } } : { apps: [{ id: "bot" }] },
     );
 
     await expect(loadMyAccess(api)).resolves.toEqual({
       kind: "ready",
       me: { person: { id: "ann" } },
       apps: [{ id: "bot" }],
-      maxApps: 5,
     });
   });
 

@@ -1,9 +1,4 @@
-import {
-  MAX_APPS_PER_PERSON,
-  type MoveError,
-  type SelfAppError,
-  type TransitionError,
-} from "@gateway/core";
+import type { MoveError, TransitionError } from "@gateway/core";
 import type { ErrorResponse } from "./responses.js";
 
 export class ApiError extends Error {
@@ -48,21 +43,6 @@ const MOVE: Readonly<Record<MoveError, Rejection>> = {
   retired_target: [400, "`to` names a retired model alias"],
   provider_mismatch: [400, "Both model aliases must have the same provider"],
 };
-
-const SELF_APP: Readonly<Record<SelfAppError, Rejection>> = {
-  owner_suspended: [409, "Your access is suspended"],
-  too_many_apps: [
-    409,
-    `You already have ${MAX_APPS_PER_PERSON} apps, which is the most allowed`,
-  ],
-  grant_not_held: [400, "An app can only use models that you can use"],
-  grant_retired: [400, "A retired model alias cannot be granted"],
-};
-
-export function selfAppRejected(reason: SelfAppError): ApiError {
-  const [status, message] = SELF_APP[reason];
-  return new ApiError(status, reason, message);
-}
 
 export function transitionRejected(reason: TransitionError): ApiError {
   const [status, message] = TRANSITION[reason];

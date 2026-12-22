@@ -38,7 +38,7 @@ export function MePage({ api }: { readonly api: Api }) {
     return <NoCaller sub={data.sub} message={data.message} onRetry={reload} />;
   }
 
-  const { me, apps, maxApps } = data;
+  const { me, apps } = data;
   const { person, grants, usage } = me;
   const suspended = person.status === "suspended";
 
@@ -87,15 +87,7 @@ export function MePage({ api }: { readonly api: Api }) {
         />
       </div>
 
-      <MyApps
-        api={api}
-        apps={apps}
-        maxApps={maxApps}
-        grants={grants}
-        limit={usage.limit}
-        suspended={suspended}
-        reload={reload}
-      />
+      <MyApps api={api} apps={apps} suspended={suspended} />
     </section>
   );
 }
