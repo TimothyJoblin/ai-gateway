@@ -3,7 +3,7 @@ export type {
   Decision,
   DenyReason,
 } from "./authorize.js";
-export { authorize, checkKey } from "./authorize.js";
+export { authorize, checkKey, usagePeriodKey } from "./authorize.js";
 export type { AliasId, CallerId, KeyHash, PeriodKey } from "./ids.js";
 export { aliasId, callerId, keyHash, periodKeyFromString } from "./ids.js";
 export { generateApiKey, hashApiKey } from "./keys.js";

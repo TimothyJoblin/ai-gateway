@@ -53,6 +53,10 @@ export function checkKey(
   return { ok: true, value: record.callerId };
 }
 
+export function usagePeriodKey(caller: Caller, now: Date): PeriodKey {
+  return periodKey(caller.limit?.period ?? "month", now);
+}
+
 function deny(
   reason: DenyReason,
   extra: { replacedBy?: AliasId; resetAt?: Date } = {},
@@ -99,7 +103,7 @@ export function authorize(input: AuthorizeInput): Decision {
     ok: true,
     provider: alias.provider,
     upstreamModel: alias.upstreamModel,
-    periodKey: periodKey(limit?.period ?? "month", now),
+    periodKey: usagePeriodKey(caller, now),
     deprecated,
   };
 }
