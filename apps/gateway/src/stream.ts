@@ -18,10 +18,10 @@ function parseDataLine(line: string): unknown {
   }
 }
 
-export function usageTap(
+export async function meterUsage(
   provider: Provider,
-  onEnd: (usage: Usage) => Promise<void>,
-): TransformStream<Uint8Array, Uint8Array> {
+  body: ReadableStream<Uint8Array>,
+): Promise<Usage> {
   const decoder = new TextDecoder();
   let usage: Usage = emptyUsage;
   let pending = "";
@@ -31,18 +31,17 @@ export function usageTap(
     if (event !== undefined) usage = reduceStreamEvent(provider, usage, event);
   };
 
-  return new TransformStream({
-    transform(chunk, controller) {
-      controller.enqueue(chunk);
+  try {
+    for await (const chunk of body) {
       pending += decoder.decode(chunk, { stream: true });
       const lines = pending.split("\n");
       pending = lines.pop() ?? "";
       for (const line of lines) readLine(line);
-    },
-    async flush() {
-      pending += decoder.decode();
-      readLine(pending);
-      await onEnd(usage);
-    },
-  });
+    }
+    pending += decoder.decode();
+    readLine(pending);
+  } catch {
+    return usage;
+  }
+  return usage;
 }

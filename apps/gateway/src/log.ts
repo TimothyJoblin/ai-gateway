@@ -6,6 +6,7 @@ export type GatewayLog = {
   readonly input: number;
   readonly output: number;
   readonly ms: number;
+  readonly usageError?: true;
 };
 
 export function jsonLogger(

@@ -26,13 +26,14 @@ import {
   type ProviderConfig,
   providerSpecs,
 } from "./providers.js";
-import { usageTap } from "./stream.js";
+import { meterUsage } from "./stream.js";
 
 export type GatewayDeps = {
   readonly store: GatewayStore;
   readonly providers: ProviderConfig;
   readonly now: () => Date;
   readonly log: (line: GatewayLog) => void;
+  readonly waitUntil: (done: Promise<void>) => void;
   readonly fetch?: typeof globalThis.fetch;
 };
 
@@ -85,6 +86,7 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
         upstreamModel?: string;
       },
       usage: Usage = emptyUsage,
+      usageError = false,
     ) =>
       deps.log({
         callerId: who.callerId ?? null,
@@ -94,6 +96,7 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
         input: usage.input,
         output: usage.output,
         ms: Math.round(performance.now() - started),
+        ...(usageError ? { usageError: true } : {}),
       });
 
     const fail = (
@@ -198,7 +201,6 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
           method: "POST",
           headers,
           body,
-          signal: request.signal,
         },
       );
     } catch {
@@ -210,8 +212,15 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
       extra.set("x-gateway-deprecated", "true");
     }
 
-    const store = (usage: Usage) =>
-      deps.store.addUsage(caller.id, decision.periodKey, usage);
+    const settle = async (usage: Usage) => {
+      let usageError = false;
+      try {
+        await deps.store.addUsage(caller.id, decision.periodKey, usage);
+      } catch {
+        usageError = true;
+      }
+      record(upstream.status, logged, usage, usageError);
+    };
 
     if (!upstream.ok) {
       record(upstream.status, logged);
@@ -222,11 +231,9 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
     }
 
     if (streaming && upstream.body !== null) {
-      const tap = usageTap(provider, async (usage) => {
-        await store(usage);
-        record(upstream.status, logged, usage);
-      });
-      return new Response(upstream.body.pipeThrough(tap), {
+      const [client, meter] = upstream.body.tee();
+      deps.waitUntil(meterUsage(provider, meter).then(settle));
+      return new Response(client, {
         status: upstream.status,
         headers: upstreamHeaders(upstream, extra),
       });
@@ -239,8 +246,7 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
     } catch {
       usage = emptyUsage;
     }
-    await store(usage);
-    record(upstream.status, logged, usage);
+    await settle(usage);
     return new Response(text, {
       status: upstream.status,
       headers: upstreamHeaders(upstream, extra),
