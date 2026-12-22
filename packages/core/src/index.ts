@@ -1,1 +1,25 @@
-export {};
+export type {
+  AuthorizeInput,
+  Decision,
+  DenyReason,
+} from "./authorize.js";
+export { authorize, checkKey } from "./authorize.js";
+export type { AliasId, CallerId, KeyHash, PeriodKey } from "./ids.js";
+export { aliasId, callerId, keyHash, periodKeyFromString } from "./ids.js";
+export { generateApiKey, hashApiKey } from "./keys.js";
+export { periodKey, resetAt } from "./periods.js";
+export type { GatewayStore } from "./store.js";
+export type {
+  ApiKeyRecord,
+  App,
+  Caller,
+  CallerKind,
+  CallerStatus,
+  Limit,
+  LimitPeriod,
+  ModelAlias,
+  Person,
+  Provider,
+  Result,
+  Usage,
+} from "./types.js";
