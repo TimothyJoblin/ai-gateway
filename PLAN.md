@@ -79,7 +79,7 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 | PR4a | `infra/**`, `apps/gateway/**`, root config |
 | PR4b | `apps/gateway/**`, `infra/**` |
 | PR5 | `apps/admin-api/**`, `packages/core/**`, `packages/storage/**`, `apps/gateway/src/contract.ts`, `infra/**`, root config |
-| PR6 | `apps/web/**`, `infra/**` |
+| PR6 | `apps/web/**`, `infra/**`, `apps/admin-api/src/**`, root config |
 | PR7 | `apps/web/**`, `apps/admin-api/**` |
 | PR8 | `README.md`, `docs/**`, `infra/bin/**` |
 
@@ -154,7 +154,7 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 
 - [ ] Depends on: PR4a
 - [ ] Files: `apps/admin-api/{src,scripts}/**`, `packages/core/src/admin.ts`, `packages/storage/src/{admin-reads,admin-writes,dynamo-store,tables}.ts`, `apps/gateway/src/contract.ts`, `infra/lib/{admin,app-function,auth,config,create-admin,gateway,stack}.ts`, `infra/scripts/{create-admin,seed,stack-outputs}.ts`, root config
-- [x] Change: an API Gateway HTTP API with a Cognito JWT authorizer on every route. The authorizer proves the token. The function checks for the `admins` group, because an HTTP API cannot. Endpoints cover callers (list, create a person or app, suspend, set a limit, edit grants), keys (list, create, which returns the key once, and revoke), model aliases (list, create, repoint, deprecate, retire with `replacedBy`), bulk grant moves and usage per caller per period. The app client also allows `USER_PASSWORD_AUTH`, so scripts and curl can sign in. CORS allows any origin until PR6 narrows it
+- [x] Change: an API Gateway HTTP API with a Cognito JWT authorizer on every route. The authorizer proves the token. The function checks for the `admins` group, because an HTTP API cannot. Endpoints cover callers (list, create a person or app, suspend, set a limit, edit grants), keys (list, create, which returns the key once, and revoke), model aliases (list, create, repoint, deprecate, retire with `replacedBy`), bulk grant moves and usage per caller per period. The app client also allows `USER_PASSWORD_AUTH`, so scripts and curl can sign in. CORS allowed any origin until PR6 narrowed it
 - [x] Rules: an alias goes active, deprecated, retired, one step at a time and never back. Retiring needs a `replacedBy` alias of the same provider that is not retired
 - [x] Lists use a DynamoDB Scan. That is fine for a mockup and would not be for a large deployment
 - [x] Writes are whole-item puts and the last writer wins. Two admins who edit the same caller at once can lose one edit. A bulk move that fails partway is finished by sending it again
@@ -169,11 +169,21 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 ### PR6: admin web page (waits for operator review)
 
 - [ ] Depends on: PR5
-- [ ] Files: `apps/web/**` (React + Vite), `infra/lib/web-stack.ts`
-- [ ] Change: Cognito sign-in. A Callers page where people and apps get different icons, with filtering by kind, a usage bar against the limit, and key create/revoke. A Models page with alias status and a repoint action. A bulk upgrade action
-- [ ] Result: an admin runs the whole gateway from a browser
-- [ ] Unit: component tests for the usage bar and the alias status badge
-- [ ] Live: with the `run` skill in a browser, sign in, create a person and an app, check each shows its own icon, create a key, use it from a script, then reload. Pass when the usage bar moved by the script's token count. Screenshots go to the operator
+- [x] Files: `apps/web/**` (React + Vite), `apps/admin-api/src/{contract,responses,callers,models,errors}.ts`, `infra/lib/{web,admin,stack,config}.ts`, `infra/cdk.json`, `infra/scripts/create-admin.ts`, root config
+- [x] Change: Cognito sign-in with a set-password step. A Callers page where people and apps differ by icon shape and a written kind, with filters by kind and status, a usage meter against the limit, limit and model access edits, suspend, and key create and revoke. A Models page that shows each alias wired to its upstream model, with create, repoint, deprecate, retire with a replacement, and a bulk move that says how many callers move
+- [x] Hosting: a private S3 bucket behind its own CloudFront distribution with origin access control. The gateway distribution is unchanged. The stack outputs `WebUrl`
+- [x] Config: the page reads `/config.json`, which the deploy writes. `infra/cdk.json` builds the page before every synth and deploy
+- [x] CORS: the admin API now allows only the web page's URL and `http://localhost:5173`
+- [x] Sign-in uses `USER_PASSWORD_AUTH` over plain `fetch`. SRP would keep the password off the wire. It was skipped for a mockup. The ID and refresh tokens sit in `sessionStorage`, so script injected into the page could read them
+- [x] Types: the admin API contract exports its request and response types, and the web page uses them
+- [x] A person is created from their Cognito `sub`, which the admin copies from the Cognito console. The API has no user lookup
+- [x] The callers list asks for usage once per caller, four at a time. That suits a mockup and not a large deployment
+- [x] Local dev: `ADMIN_API_URL=... USER_POOL_ID=... USER_POOL_CLIENT_ID=... pnpm --filter @gateway/web dev`
+- [x] Result: an admin runs the gateway from a browser. Creating a Cognito user still happens outside the page
+- [x] Unit: component tests for the usage bar and the alias status badge. Client tests for the token refresh and the new password challenge. CDK assertions for the closed bucket, origin access control and the CORS origins
+- [ ] Operator steps: run `pnpm deploy:aws` with the same `-c` flags as before, then open `WebUrl`
+- [x] Live, from `vite dev` in headless Chromium against the deployed admin API and gateway (2026-12-22): signed in, created a person and an app, saw each icon, created a key, called the gateway with it from a script and reloaded. The usage meter read the script's 753 tokens. Also drove limit and access edits, suspend, revoke, the alias lifecycle, a bulk move, a real token refresh and sign out
+- [ ] Live on the deployed page: not run, because this PR is not deployed. The `NEW_PASSWORD_REQUIRED` form has only its client test
 - [ ] Perf: n/a for a mockup admin page
 - [ ] Operator review before merge
 
