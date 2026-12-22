@@ -2,6 +2,9 @@
 // names, so the two sides cannot drift.
 export { TABLE_ENV } from "@gateway/storage";
 
+/** Environment variable naming the user pool whose users admins can list. */
+export const USER_POOL_ENV = "USER_POOL_ID";
+
 /** The Cognito group whose members may call the admin API. */
 export const ADMIN_GROUP = "admins";
 

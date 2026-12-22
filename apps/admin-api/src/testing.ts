@@ -6,7 +6,7 @@ import {
   type Usage,
 } from "@gateway/core";
 import { createAdminApp } from "./app.js";
-import type { AdminApiStore } from "./store.js";
+import type { AdminApiStore, PoolUser } from "./store.js";
 
 export const NOW = new Date("2026-12-22T10:00:00Z");
 
@@ -47,7 +47,12 @@ export function claims(groups: unknown, sub?: string) {
 
 export function createAdminHarness() {
   const db = createMemoryAdminStore();
-  const app = createAdminApp({ store: db.store, now: () => NOW });
+  const users: PoolUser[] = [];
+  const app = createAdminApp({
+    store: db.store,
+    listUsers: async () => [...users],
+    now: () => NOW,
+  });
 
   const call = async (
     method: string,
@@ -74,5 +79,5 @@ export function createAdminHarness() {
     };
   };
 
-  return { ...db, app, call };
+  return { ...db, users, app, call };
 }

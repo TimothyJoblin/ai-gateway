@@ -5,6 +5,7 @@ import { ApiError, errorBody } from "./errors.js";
 import { meRoutes } from "./me.js";
 import { modelRoutes } from "./models.js";
 import type { AdminDeps } from "./store.js";
+import { userRoutes } from "./users.js";
 
 export type { AdminApiStore, AdminDeps } from "./store.js";
 
@@ -20,6 +21,7 @@ export function createAdminApp(deps: AdminDeps): Hono {
   app.route("/me", meRoutes(deps));
   app.route("/callers", callerRoutes(deps));
   app.route("/models", modelRoutes(deps));
+  app.route("/users", userRoutes(deps));
   app.notFound((c) => c.json(errorBody("not_found", "No such route"), 404));
   app.onError((error, c) => {
     if (error instanceof ApiError) {

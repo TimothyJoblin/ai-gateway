@@ -1,4 +1,4 @@
-import { TABLE_ENV } from "@gateway/admin-api/contract";
+import { TABLE_ENV, USER_POOL_ENV } from "@gateway/admin-api/contract";
 import type { TableId } from "@gateway/storage";
 import { Duration, Stack } from "aws-cdk-lib";
 import {
@@ -40,6 +40,8 @@ export class Admin extends Construct {
     tables.keys.grantReadWriteData(handler);
     tables.models.grantReadWriteData(handler);
     tables.usage.grantReadData(handler);
+    handler.addEnvironment(USER_POOL_ENV, auth.userPool.userPoolId);
+    auth.userPool.grant(handler, "cognito-idp:ListUsers");
 
     const authorizer = new HttpJwtAuthorizer(
       "Cognito",
