@@ -161,7 +161,8 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 - [x] Result: everything the admin page needs, callable with curl
 - [ ] Operator steps: run `pnpm deploy:aws` with the same `-c` flags as before. Run `ADMIN_PASSWORD=... pnpm create-admin --username <name>`. It prints `ADMIN_API_URL` and `USER_POOL_CLIENT_ID`
 - [x] Unit: core transition and move rules. Handler tests for each endpoint, including a token without `admins` getting 403 and bad input getting 400. CDK assertions that every route has the JWT authorizer and the client allows `USER_PASSWORD_AUTH`
-- [ ] Live: `apps/admin-api/scripts/live-check.ts` signs in as an admin, creates an app caller and a key, calls the gateway with that key, repoints its alias to a different upstream model and calls again. Pass when the second reply's `model` field shows the new upstream model, and when a retired alias returns an error naming `replacedBy`
+- [x] Live: `apps/admin-api/scripts/live-check.ts` signs in as an admin, creates an app caller and a key, calls the gateway with that key, repoints its alias to a different upstream model and calls again. Pass when the second reply's `model` field shows the new upstream model, and when a retired alias returns an error naming `replacedBy`
+  - Result 2026-12-22 in ap-southeast-2: all 12 steps passed. The gateway answered from `claude-haiku-5-5`, then from `claude-sonnet-5-5` after the repoint. The retired alias's error named its replacement, and usage counted both replies. A signed-in user outside `admins` got 403, and a call with no token got 401 from the authorizer
   - 2026-12-22: passed against a local stack only (the synthesized function bundle, DynamoDB Local, the fake provider, stand-ins for Cognito and API Gateway). Not yet run against AWS
 - [ ] Perf: n/a, an admin path with low traffic
 
@@ -199,7 +200,6 @@ PR5 does not need Bedrock, so it branches from PR4a and does not wait on PR4b.
 
 ## Not proven yet
 
-- The shape of the `cognito:groups` claim that an HTTP API hands the admin function. The handler accepts a list and the `[a b]` string form. Only the deployed live check will show which one arrives.
 - Whether the OpenAI SDK's `Authorization` header reaches the function through CloudFront's `AllViewerExceptHostHeader` policy (inferred from AWS docs, untested).
 - A non-streaming reply that takes over 120 seconds to start gets a 504 from CloudFront. A longer wait needs a quota increase.
 - Bedrock. The operator's account gets AccessDenied on Claude and a zero daily token quota on Amazon Nova, even after the Haiku 5.5 agreement showed AVAILABLE. PR4b waits on an AWS Support answer.
