@@ -11,6 +11,7 @@ import {
   type Provider,
   periodKeyFromString,
   type Usage,
+  usagePeriodKey,
 } from "./index.js";
 
 const now = new Date("2026-12-22T10:00:00Z");
@@ -196,5 +197,25 @@ describe("checkKey", () => {
 
   test("a valid record returns its caller id", () => {
     expect(checkKey(record)).toEqual({ ok: true, value: callerId("p1") });
+  });
+});
+
+describe("usagePeriodKey", () => {
+  test("a daily limit uses the day key", () => {
+    expect(usagePeriodKey(person, now)).toBe("2026-12-22");
+  });
+  test("a monthly limit uses the month key", () => {
+    const monthly: Caller = {
+      ...person,
+      limit: { tokens: 1, period: "month" },
+    };
+    expect(usagePeriodKey(monthly, now)).toBe("2026-12");
+  });
+  test("an unlimited caller records under the month key", () => {
+    expect(usagePeriodKey({ ...person, limit: null }, now)).toBe("2026-12");
+  });
+  test("authorize returns the same key the store was read with", () => {
+    const decision = run();
+    expect(decision.ok && decision.periodKey).toBe(usagePeriodKey(person, now));
   });
 });
