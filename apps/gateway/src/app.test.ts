@@ -474,3 +474,35 @@ describe.each(providers)("$name proxy without a configured provider", (p) => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("origin secret", () => {
+  const body = { model: "claude-standard", messages: prompt, max_tokens: 16 };
+  const withSecret = (secret?: string) => ({
+    "x-api-key": KEYS.ann,
+    ...(secret === undefined ? {} : { "x-origin-secret": secret }),
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["wrong", "nope"],
+    ["a prefix", "s3cre"],
+  ])("answers 403 when the header is %s", async (_label, sent) => {
+    const h = createHarness({ originSecret: "s3cret" });
+    const call = await h.post(ANTHROPIC_PATH, body, withSecret(sent));
+    const health = await h.gateway.request("/health", {
+      headers: withSecret(sent),
+    });
+
+    expect(call.status).toBe(403);
+    expect(health.status).toBe(403);
+    expect(h.upstream).toHaveLength(0);
+  });
+
+  it("serves the call when the header matches and keeps it from upstream", async () => {
+    const h = createHarness({ originSecret: "s3cret" });
+    const call = await h.post(ANTHROPIC_PATH, body, withSecret("s3cret"));
+
+    expect(call.status).toBe(200);
+    expect(h.upstream[0]?.headers.get("x-origin-secret")).toBeNull();
+  });
+});

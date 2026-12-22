@@ -36,6 +36,8 @@ export type GatewayDeps = {
   readonly log: (line: GatewayLog) => void;
   readonly waitUntil: (done: Promise<void>) => void;
   readonly fetch?: typeof globalThis.fetch;
+  /** When set, every route requires it in the `x-origin-secret` header. */
+  readonly originSecret?: string;
 };
 
 type ParsedBody = { readonly model: string; readonly fields: JsonObject };
