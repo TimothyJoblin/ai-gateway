@@ -25,6 +25,7 @@ The repo goes from empty to a deployable system with five parts:
 | Repo layout | pnpm workspace with `packages/core`, `apps/gateway`, `apps/admin-api`, `apps/web`, `infra` | `core` holds pure domain logic with no AWS imports, so it tests without the cloud | One package, which mixes the Lambda handlers with the domain rules |
 | Gateway ingress | CloudFront in front of a Lambda function URL in `RESPONSE_STREAM` mode | Function URLs stream and allow 15 minute calls | API Gateway HTTP API, which buffers responses and cuts off at 30 seconds |
 | API shape | One endpoint per provider format, passed through unchanged except `model` and auth | Existing SDKs work by changing the base URL. No translation layer to build | One OpenAI-shaped endpoint that translates to Claude, which is a big lossy layer |
+| Edge lock | Function URL auth `NONE`, plus a secret header that CloudFront adds and the Lambda function checks | Only CloudFront holds the secret, and the SDKs need no change | CloudFront origin access control. AWS docs say a POST or PUT to a function URL through it must carry `x-amz-content-sha256`, which the Anthropic and OpenAI SDKs never send |
 | Caller auth | Gateway key in `x-api-key` (what the Anthropic SDK sends) or `Authorization: Bearer` (what the OpenAI SDK sends). Store the SHA-256 hash and show the key once | Both SDKs work unmodified. A leaked table holds no usable keys | Cognito tokens for API calls, which apps can't easily hold |
 | Staff sign-in | Cognito user pool with username and password, plus the `admins` group | You asked for it, and it's the AWS service for this | A custom login, which is a security liability |
 | Usage store | DynamoDB `ADD` on one item per caller per period | One atomic update. Many Lambda functions running at once can't lose counts | S3 objects, which have no atomic increment |
@@ -63,7 +64,7 @@ Callers name an alias, never a real model. "Upgrade everyone to the newer model"
 PR0 scaffold
  └─ PR1 core domain
      ├─ PR2 local gateway + fake provider ─┐
-     └─ PR3 DynamoDB storage ──────────────┼─ PR4 AWS deploy (spike gate) ─ PR5 admin API ─ PR6 admin web (review-gated) ─ PR7 staff self-service (review-gated) ─ PR8 deploy guide
+     └─ PR3 DynamoDB storage ──────────────┼─ PR4a AWS deploy ─ PR4b Bedrock ─ PR5 admin API ─ PR6 admin web (review-gated) ─ PR7 staff self-service (review-gated) ─ PR8 deploy guide
                                            ┘
 ```
 
@@ -75,7 +76,8 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 | PR1 | `packages/core/**` |
 | PR2 | `apps/gateway/**`, `tools/fake-provider/**` |
 | PR3 | `packages/storage/**` |
-| PR4 | `infra/**`, `apps/gateway/src/lambda.ts` |
+| PR4a | `infra/**`, `apps/gateway/**`, root config |
+| PR4b | `apps/gateway/**`, `infra/**` |
 | PR5 | `apps/admin-api/**`, `infra/**` |
 | PR6 | `apps/web/**`, `infra/**` |
 | PR7 | `apps/web/**`, `apps/admin-api/**` |
@@ -111,7 +113,7 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 - [ ] Result: `pnpm dev:gateway` runs the gateway on localhost against the fake provider or the real providers
 - [ ] Unit: handler tests against the fake provider cover streaming and non-streaming calls for each format, each denial returning the provider's error shape, and usage matching the fake's fixed counts
 - [ ] Live: with the `run` skill, the official `@anthropic-ai/sdk` and `openai` SDKs point at `http://localhost:8787/anthropic` and `/openai` with a gateway key. Pass when both stream a reply, the stored counter equals the reported usage, and a caller with `limit.tokens = 1` gets the next call denied with `over_limit`. With real provider keys in env, repeat once against each real provider
-- [ ] Perf: n/a here. The deployed path is measured in PR4
+- [ ] Perf: n/a here. The deployed path is measured in PR4a
 
 ### PR3: DynamoDB storage
 
@@ -121,22 +123,32 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 - [ ] Result: the gateway can switch from memory to DynamoDB with a config change
 - [ ] Unit: repository tests run against DynamoDB Local in Docker
 - [ ] Live: a script fires 1,000 concurrent `addUsage(caller, 1, 1)` calls at DynamoDB Local. Pass when the counter reads exactly 1,000/1,000
-- [ ] Perf: n/a, measured deployed in PR4
+- [ ] Perf: n/a, measured deployed in PR4a
 
-### PR4: AWS deploy, with a spike gate
+### PR4a: AWS deploy
+
+PR4 is split in two. PR4a deploys the gateway with the provider APIs as upstreams. PR4b adds Bedrock.
 
 - [ ] Depends on: PR2, PR3
-- [ ] Files: `infra/bin/app.ts`, `infra/lib/{data,auth,gateway,edge}-stack.ts`, `apps/gateway/src/lambda.ts`
-- [ ] Change: CDK stacks for the DynamoDB tables, SSM provider-key parameters, the Cognito pool, the gateway Lambda function URL with streaming, and CloudFront
-- [ ] Spike gate first: settle how CloudFront reaches the function URL. CloudFront origin access control signs requests to Lambda, but signed POST bodies need an `x-amz-content-sha256` header that the provider SDKs don't send (inferred from AWS docs, untested). Try OAC first. If POST fails, fall back to function URL auth `NONE` plus a secret header that CloudFront adds and the Lambda function checks. Record the outcome in this file
+- [ ] Files: `infra/bin/app.ts`, `infra/lib/{data,auth,gateway,edge,stack}.ts`, `infra/scripts/seed.ts`, `apps/gateway/src/{lambda,lambda-stream,origin}.ts`
+- [ ] Change: one CDK stack with the DynamoDB tables, the Cognito pool, the gateway Lambda function URL with streaming, and CloudFront. A provider is on only when its key parameter is named at deploy time, and a call to one that is off gets 503 `provider_not_configured`
+- [ ] Dropped: the spike that tried origin access control first. The docs already rule it out for SDK POST calls (see Edge lock in Decisions), so the secret header is the design
 - [ ] Result: `pnpm deploy:aws` creates a working gateway. **Pause for the operator before the first deploy to their account**
-- [ ] Unit: CDK assertion tests check the function URL is `RESPONSE_STREAM`, the tables have point-in-time recovery, and the parameters are `SecureString`
+- [ ] Operator steps: run `pnpm --filter @gateway/infra exec cdk bootstrap` once. Create a SecureString with `aws ssm put-parameter`. Run `pnpm deploy:aws -c anthropicKeyParam=<name>` (or `openaiKeyParam`), then `pnpm seed:aws` (add `--provider openai` for an OpenAI alias). Pass the same `-c` flags on every later deploy, or that provider turns off
+- [ ] Unit: CDK assertion tests check the function URL is `RESPONSE_STREAM`, the tables have point-in-time recovery, CloudFront adds the secret header, and the function's environment holds no secret. Handler tests cover the 403 without the header, the 503, and usage stored before the Lambda invocation ends
 - [ ] Live: both SDKs call the CloudFront URL with a seeded caller and key. Pass when both stream real replies, usage lands in DynamoDB, and a call to the function URL that skips CloudFront is rejected. Search CloudWatch Logs for a unique word sent in a prompt. Pass when it's absent
 - [ ] Perf: metric is the gateway's added time to first token. Probe is 30 warm streaming calls through the gateway and 30 direct to the provider, same prompt, interleaved. Measure the direct baseline first. Fail when the p95 added time is over 300 ms. Report cold-start time on its own line
 
+### PR4b: Bedrock as the Claude upstream
+
+- [ ] Depends on: PR4a
+- [ ] Files: `apps/gateway/**`, `infra/**`
+- [ ] Change: Claude calls go to Amazon Bedrock under the function's IAM role
+- [ ] Design and checks: to be written when the PR starts
+
 ### PR5: admin API
 
-- [ ] Depends on: PR4
+- [ ] Depends on: PR4b
 - [ ] Files: `apps/admin-api/src/**`, `infra/lib/admin-stack.ts`
 - [ ] Change: an HTTP API with a Cognito JWT authorizer limited to the `admins` group. Endpoints cover callers (create a person or app, suspend, set a limit, edit grants), keys (create, which returns the key once, and revoke), model aliases (create, repoint, deprecate, retire with `replacedBy`), bulk grant moves (`move callers X from alias A to B`), and usage per caller per period
 - [ ] Result: everything the admin page needs, callable with curl
@@ -178,8 +190,9 @@ PR2 and PR3 are independent and both branch from PR1. Every other PR waits on th
 
 ## Not proven yet
 
-- Whether CloudFront OAC accepts SDK POST requests to a function URL. The PR4 spike gate settles it.
-- Whether streaming through CloudFront keeps time to first token low. PR4 measures it.
-- The Lambda Node.js runtime version. PR4 picks the newest one AWS offers.
+- Nothing in PR4a has run in AWS yet. The first deploy is the first test of the IAM grants, the secret reference in the CloudFront header, and the function URL itself.
+- Whether the OpenAI SDK's `Authorization` header reaches the function through CloudFront's `AllViewerExceptHostHeader` policy (inferred from AWS docs, untested).
+- A non-streaming reply that takes over 120 seconds to start gets a 504 from CloudFront. A longer wait needs a quota increase.
+- Whether streaming through CloudFront keeps time to first token low. PR4a measures it.
 - The OpenAI Responses API (`/v1/responses`). It's left out of the first version, and newer OpenAI tools may need it. It would be a follow-up after PR2.
 - One call can push a caller past their limit, because tokens are counted after the reply. That's accepted for a mockup.
