@@ -442,3 +442,35 @@ describe("health", () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe.each(providers)("$name proxy without a configured provider", (p) => {
+  it("returns 503 in the provider's error shape and calls nothing", async () => {
+    const h = createHarness({ providers: {} });
+    const res = await h.post(p.path, { model: p.alias, messages: prompt });
+
+    expect(res.status).toBe(503);
+    const message = expect.stringContaining("not configured");
+    expect(await res.json()).toEqual(
+      p.name === "anthropic"
+        ? { type: "error", error: { type: "api_error", message } }
+        : {
+            error: {
+              type: "api_error",
+              message,
+              code: "provider_not_configured",
+            },
+          },
+    );
+    expect(h.upstream).toHaveLength(0);
+  });
+
+  it("still rejects a bad key with 401", async () => {
+    const h = createHarness({ providers: {} });
+    const res = await h.post(
+      p.path,
+      { model: p.alias, messages: prompt },
+      { "x-api-key": "gw_nope" },
+    );
+    expect(res.status).toBe(401);
+  });
+});

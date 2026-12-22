@@ -107,6 +107,8 @@ export function createHarness(
     upstreamUrl?: string;
     chunkDelayMs?: number;
     failAddUsage?: boolean;
+    providers?: GatewayDeps["providers"];
+    originSecret?: string;
   } = {},
 ) {
   const upstreamUrl = options.upstreamUrl ?? "http://fake";
@@ -130,10 +132,13 @@ export function createHarness(
           },
         }
       : store,
-    providers: {
+    providers: options.providers ?? {
       anthropic: { baseUrl: upstreamUrl, apiKey: FAKE_PROVIDER_KEY },
       openai: { baseUrl: upstreamUrl, apiKey: FAKE_PROVIDER_KEY },
     },
+    ...(options.originSecret === undefined
+      ? {}
+      : { originSecret: options.originSecret }),
     now: () => NOW,
     log: jsonLogger((line) => logs.push(line)),
     waitUntil: (done) => pending.push(done),
