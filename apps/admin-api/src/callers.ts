@@ -39,6 +39,13 @@ export function callerRoutes(deps: AdminDeps): Hono {
     }
   };
 
+  const requirePerson = async (ownerId: CallerId) => {
+    const owner = await store.getCaller(ownerId);
+    if (owner?.kind !== "person") {
+      throw invalidRequest("ownerId must name a person");
+    }
+  };
+
   routes.get("/", async (c) => {
     const callers = await store.listCallers();
     return c.json({
@@ -49,12 +56,7 @@ export function callerRoutes(deps: AdminDeps): Hono {
   routes.post("/", async (c) => {
     const input = await parseBody(c, newCaller);
     await requireAliases(input.grants);
-    if (input.kind === "app") {
-      const owner = await store.getCaller(input.ownerId);
-      if (owner?.kind !== "person") {
-        throw invalidRequest("ownerId must name a person");
-      }
-    }
+    if (input.kind === "app") await requirePerson(input.ownerId);
     if (input.kind === "person") {
       // `/me` finds the person by this id, so there can be only one.
       const taken = (await store.listCallers()).some(
@@ -79,9 +81,16 @@ export function callerRoutes(deps: AdminDeps): Hono {
 
   routes.patch("/:id", async (c) => {
     const caller = await find(c.req.param("id"));
-    const patch = await parseBody(c, callerPatch);
+    const { ownerId, ...patch } = await parseBody(c, callerPatch);
     if (patch.grants !== undefined) await requireAliases(patch.grants);
-    const updated: Caller = { ...caller, ...patch };
+    let updated: Caller = { ...caller, ...patch };
+    if (ownerId !== undefined) {
+      if (updated.kind !== "app") {
+        throw invalidRequest("Only an app has an owner");
+      }
+      await requirePerson(ownerId);
+      updated = { ...updated, ownerId };
+    }
     await store.putCaller(updated);
     return c.json(updated);
   });

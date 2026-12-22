@@ -189,9 +189,9 @@ export function CallersPage({
           key={selected.id}
           api={api}
           caller={selected}
-          owner={
-            selected.kind === "app" ? names.get(selected.ownerId) : undefined
-          }
+          people={callers
+            .filter((c) => c.kind === "person")
+            .toSorted((a, b) => a.name.localeCompare(b.name))}
           models={models}
           usage={usage.get(selected.id)}
           reload={reload}

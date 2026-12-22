@@ -57,6 +57,7 @@ export const callerPatch = z
     status: z.enum(["active", "suspended"]).exactOptional(),
     grants: grants.exactOptional(),
     limit: limit.exactOptional(),
+    ownerId: branded(callerId).exactOptional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, "nothing to change");
 
