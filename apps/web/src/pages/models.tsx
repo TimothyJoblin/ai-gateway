@@ -17,7 +17,7 @@ import { AddModelDialog } from "./add-model.js";
 type Open =
   | { readonly type: "create" }
   | {
-      readonly type: "repoint" | "deprecate" | "retire" | "move";
+      readonly type: "repoint" | "deprecate" | "retire" | "delete" | "move";
       readonly alias: ModelAlias;
     };
 
@@ -112,6 +112,15 @@ export function ModelsPage({
                         onClick={() => setOpen({ type: "retire", alias })}
                       >
                         Retire
+                      </button>
+                    )}
+                    {alias.status === "retired" && (
+                      <button
+                        type="button"
+                        className="button button-quiet danger-text"
+                        onClick={() => setOpen({ type: "delete", alias })}
+                      >
+                        Delete
                       </button>
                     )}
                     {holders(alias.id) > 0 && (
@@ -321,6 +330,28 @@ function ModelDialog({
             <p className="warning">
               {callers(count)} still {count === 1 ? "uses" : "use"} this alias.
               Retiring does not move them.
+            </p>
+          )}
+        </FormDialog>
+      );
+    case "delete":
+      return (
+        <FormDialog
+          title={`Delete ${alias.id}?`}
+          submit="Delete alias"
+          danger
+          onClose={onClose}
+          onSubmit={() => change(() => api.deleteModel(alias.id))}
+        >
+          <p>
+            It leaves this list for good. Calls to <code>{alias.id}</code> are
+            still refused, but the error no longer names a replacement.
+          </p>
+          {count > 0 && (
+            <p className="warning">
+              {callers(count)} still {count === 1 ? "has" : "have"} access to
+              this alias and will lose it. To give them another model, use Move
+              callers first.
             </p>
           )}
         </FormDialog>

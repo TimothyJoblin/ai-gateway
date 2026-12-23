@@ -40,7 +40,7 @@ describe.skipIf(endpoint === null)("admin reads", () => {
     expect(listed.map((c) => c.id).sort()).toEqual([...ids].sort());
   });
 
-  it("lists aliases", async () => {
+  it("lists aliases until they are deleted", async () => {
     const alias: ModelAlias = {
       id: aliasId("claude-standard"),
       provider: "anthropic",
@@ -50,6 +50,11 @@ describe.skipIf(endpoint === null)("admin reads", () => {
     await fixture.store.putAlias(alias);
 
     expect(await fixture.store.listAliases()).toEqual([alias]);
+
+    await fixture.store.deleteAlias(alias.id);
+    await fixture.store.deleteAlias(alias.id);
+
+    expect(await fixture.store.listAliases()).toEqual([]);
   });
 
   it("lists only the caller's keys", async () => {

@@ -1,5 +1,6 @@
 export type { AliasChange, MoveError, TransitionError } from "./admin.js";
 export {
+  detachAlias,
   moveGrants,
   newCallerId,
   newConnectionId,

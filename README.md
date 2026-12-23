@@ -41,7 +41,7 @@ The gateway accepts calls only from its own CloudFront distribution. CloudFront 
 - Streamed replies, through a Lambda function URL in `RESPONSE_STREAM` mode.
 - Token limits per caller, per day or per month. A caller over the limit gets 429.
 - Models added on the web page. Give the name that callers use, the provider's model name, and an upstream API key for the Anthropic Messages or OpenAI Chat Completions standard.
-- Model aliases. Callers send the alias, and you choose the model and key behind it. To move every caller to a newer model or another key, repoint one alias. An alias goes from active to deprecated to retired, and a retired alias returns an error that names its replacement.
+- Model aliases. Callers send the alias, and you choose the model and key behind it. To move every caller to a newer model or another key, repoint one alias. An alias goes from active to deprecated to retired, and a retired alias returns an error that names its replacement. You can delete an alias once it is retired.
 - An admin web page to manage callers, gateway keys, model access, limits, aliases, and upstream keys.
 - A **My access** page where staff see their usage and make their own keys. Staff also make keys for the apps they own. Only admins can create an app.
 - Sign-in with a Cognito username and password. Users in the `admins` group run the gateway.

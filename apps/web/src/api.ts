@@ -113,6 +113,7 @@ export function createApi(baseUrl: string, session: Session) {
       request<ModelAlias>("POST", "/models", input),
     updateModel: (id: string, patch: AliasPatchRequest) =>
       request<ModelAlias>("PATCH", model(id), patch),
+    deleteModel: (id: string) => request<ModelAlias>("DELETE", model(id)),
     moveCallers: (from: string, to: string) =>
       request<MoveResponse>("POST", `${model(from)}/move`, { to }),
     listConnections: () => request<ConnectionsResponse>("GET", "/connections"),

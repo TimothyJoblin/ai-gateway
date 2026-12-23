@@ -5,6 +5,7 @@ import {
   periodKeyFromString,
 } from "@gateway/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { claims, createAdminHarness } from "./testing.js";
 
 type Harness = ReturnType<typeof createAdminHarness>;
@@ -483,6 +484,61 @@ describe("models", () => {
     });
 
     expect(status).toBe(404);
+  });
+
+  describe("deleting", () => {
+    const retire = async (id: string, replacedBy: string) => {
+      await api.call("PATCH", `/models/${id}`, { status: "deprecated" });
+      await api.call("PATCH", `/models/${id}`, {
+        status: "retired",
+        replacedBy,
+      });
+    };
+
+    it("removes a retired alias and the access to it", async () => {
+      const { body } = await api.call("POST", "/callers", {
+        ...newApp,
+        grants: ["claude-a", "gpt-a"],
+      });
+      const { id } = z.object({ id: z.string() }).parse(body);
+      await retire("claude-a", "claude-b");
+
+      const { status } = await api.call("DELETE", "/models/claude-a");
+
+      expect(status).toBe(200);
+      expect(api.aliases.has("claude-a")).toBe(false);
+      expect(api.callers.get(id)?.grants).toEqual(["gpt-a"]);
+      expect((await api.call("DELETE", "/models/claude-a")).status).toBe(404);
+    });
+
+    it("passes its replacement on to the aliases it replaced", async () => {
+      await api.call("POST", "/models", {
+        id: "claude-c",
+        provider: "anthropic",
+        upstreamModel: "up-c",
+      });
+      await retire("claude-a", "claude-b");
+      await retire("claude-b", "claude-c");
+
+      await api.call("DELETE", "/models/claude-b");
+
+      expect(api.aliases.get("claude-a")).toMatchObject({
+        status: "retired",
+        replacedBy: "claude-c",
+      });
+    });
+
+    it.each(["active", "deprecated"])("refuses an %s alias", async (state) => {
+      if (state === "deprecated") {
+        await api.call("PATCH", "/models/claude-a", { status: state });
+      }
+
+      expect(await api.call("DELETE", "/models/claude-a")).toMatchObject({
+        status: 409,
+        body: { error: { code: "not_retired" } },
+      });
+      expect(api.aliases.get("claude-a")?.status).toBe(state);
+    });
   });
 
   it("moves grants and counts the callers changed", async () => {
