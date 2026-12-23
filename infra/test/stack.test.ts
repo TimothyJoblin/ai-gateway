@@ -48,8 +48,8 @@ describe("gateway stack", () => {
     });
   });
 
-  it("keeps point-in-time recovery on all four tables", () => {
-    template.resourceCountIs("AWS::DynamoDB::Table", 4);
+  it("keeps point-in-time recovery on all five tables", () => {
+    template.resourceCountIs("AWS::DynamoDB::Table", 5);
     template.allResourcesProperties("AWS::DynamoDB::Table", {
       BillingMode: "PAY_PER_REQUEST",
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true },

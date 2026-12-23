@@ -6,6 +6,7 @@ import {
   type Caller,
   callerId,
   checkKey,
+  connectionId,
   hashApiKey,
   type ModelAlias,
   type Provider,
@@ -131,6 +132,12 @@ describe("authorize allowed path", () => {
       periodKey: periodKeyFromString("2026-12-22"),
       deprecated: false,
     });
+  });
+
+  test("names the connection of an alias that has one", () => {
+    const alias = { ...active, connectionId: connectionId("work") };
+
+    expect(run({ alias })).toMatchObject({ ok: true, connectionId: "work" });
   });
 
   test("allows a deprecated alias and flags it", () => {

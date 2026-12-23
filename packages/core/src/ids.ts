@@ -2,9 +2,11 @@ declare const callerIdBrand: unique symbol;
 declare const aliasIdBrand: unique symbol;
 declare const keyHashBrand: unique symbol;
 declare const periodKeyBrand: unique symbol;
+declare const connectionIdBrand: unique symbol;
 
 export type CallerId = string & { readonly [callerIdBrand]: true };
 export type AliasId = string & { readonly [aliasIdBrand]: true };
+export type ConnectionId = string & { readonly [connectionIdBrand]: true };
 export type KeyHash = string & { readonly [keyHashBrand]: true };
 export type PeriodKey = string & { readonly [periodKeyBrand]: true };
 
@@ -24,6 +26,11 @@ export function callerId(value: string): CallerId {
 export function aliasId(value: string): AliasId {
   if (!ID_PATTERN.test(value)) invalid("alias id", value);
   return value as AliasId;
+}
+
+export function connectionId(value: string): ConnectionId {
+  if (!ID_PATTERN.test(value)) invalid("connection id", value);
+  return value as ConnectionId;
 }
 
 export function keyHash(value: string): KeyHash {

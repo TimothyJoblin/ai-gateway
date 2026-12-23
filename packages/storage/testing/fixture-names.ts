@@ -5,6 +5,7 @@ export function freshTableNames(): TableNames {
   const suffix = randomUUID();
   return {
     callers: `callers-${suffix}`,
+    connections: `connections-${suffix}`,
     keys: `keys-${suffix}`,
     models: `models-${suffix}`,
     usage: `usage-${suffix}`,
