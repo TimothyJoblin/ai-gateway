@@ -32,6 +32,18 @@ function gatewayEnv(of: Template) {
   return fn?.Properties.Environment.Variables;
 }
 
+/** Every IAM statement of the constructs whose id starts with `owner`. */
+function statements(of: Template, owner: string) {
+  return Object.entries(of.findResources("AWS::IAM::Policy"))
+    .filter(([id]) => id.startsWith(owner))
+    .flatMap(([, policy]) => policy.Properties.PolicyDocument.Statement);
+}
+
+/** The literal end of an ARN built with `Fn::Join`. */
+function arnTail(resource: { "Fn::Join": [string, unknown[]] }) {
+  return resource["Fn::Join"][1].at(-1);
+}
+
 let template: Template;
 let withOpenai: Template;
 
@@ -94,7 +106,12 @@ describe("gateway stack", () => {
 
     expect(env).not.toHaveProperty("OPENAI_KEY_PARAM");
     expect(env).not.toHaveProperty("ANTHROPIC_KEY_PARAM");
-    expect(JSON.stringify(template.toJSON())).not.toContain("ssm:GetParameter");
+    const reads = statements(template, "").filter((statement) =>
+      JSON.stringify(statement.Action).includes("ssm:Get"),
+    );
+    expect(reads.map((statement) => arnTail(statement.Resource))).toEqual([
+      ":parameter/Test/connections/*",
+    ]);
   });
 
   it("lets the function read the parameter it was given", () => {
@@ -285,5 +302,50 @@ describe("admin web page", () => {
 
   it("outputs the page's URL", () => {
     template.hasOutput("WebUrl", {});
+  });
+});
+
+describe("upstream keys", () => {
+  const ssm = (owner: string) =>
+    statements(template, owner)
+      .filter((statement) => JSON.stringify(statement.Action).includes("ssm:"))
+      .map((statement) => ({
+        actions: statement.Action,
+        on: arnTail(statement.Resource),
+      }));
+  const on = ":parameter/Test/connections/*";
+
+  it("lets the admin API write and delete them, and never read one", () => {
+    expect(ssm("Admin")).toEqual([
+      { actions: ["ssm:PutParameter", "ssm:DeleteParameter"], on },
+    ]);
+  });
+
+  it("lets the gateway read them, and nothing more", () => {
+    expect(ssm("Gateway")).toEqual([{ actions: "ssm:GetParameter", on }]);
+  });
+
+  it("gives the gateway no way to write the connections table", () => {
+    const [table] = Object.keys(
+      template.findResources("AWS::DynamoDB::Table"),
+    ).filter((id) => id.startsWith("Dataconnections"));
+    const actions = statements(template, "Gateway")
+      .filter((s) => JSON.stringify(s.Resource).includes(`"${table}"`))
+      .flatMap((s) => s.Action);
+
+    expect(actions).toContain("dynamodb:GetItem");
+    for (const write of ["PutItem", "UpdateItem", "DeleteItem"]) {
+      expect(actions).not.toContain(`dynamodb:${write}`);
+    }
+  });
+
+  it("tells both functions the same prefix", () => {
+    const prefixes = Object.values(
+      template.findResources("AWS::Lambda::Function"),
+    ).flatMap(
+      (fn) => fn.Properties.Environment?.Variables.CONNECTION_KEY_PREFIX ?? [],
+    );
+
+    expect(prefixes).toEqual(["/Test/connections", "/Test/connections"]);
   });
 });
