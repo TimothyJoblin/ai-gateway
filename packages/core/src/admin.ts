@@ -1,9 +1,20 @@
 import { randomBytes } from "node:crypto";
-import { type AliasId, type CallerId, callerId } from "./ids.js";
-import type { Caller, ModelAlias, Result } from "./types.js";
+import {
+  type AliasId,
+  type CallerId,
+  type ConnectionId,
+  callerId,
+  connectionId,
+} from "./ids.js";
+import type { Caller, Connection, ModelAlias, Result } from "./types.js";
 
 export type AliasChange =
-  | { readonly type: "repoint"; readonly upstreamModel: string }
+  | {
+      readonly type: "repoint";
+      readonly upstreamModel: string;
+      /** Omitted keeps the key. Null goes back to the deploy-time key. */
+      readonly connection?: Connection | null;
+    }
   | { readonly type: "deprecate" }
   | { readonly type: "retire"; readonly replacedBy: AliasId };
 
@@ -35,8 +46,18 @@ export function transitionAlias(
   }
 
   switch (change.type) {
-    case "repoint":
-      return to({ ...alias, upstreamModel: change.upstreamModel });
+    case "repoint": {
+      const { upstreamModel, connection } = change;
+      if (connection === undefined) return to({ ...alias, upstreamModel });
+      if (connection === null) {
+        const { connectionId: _dropped, ...rest } = alias;
+        return to({ ...rest, upstreamModel });
+      }
+      if (connection.provider !== alias.provider) {
+        return fail("provider_mismatch");
+      }
+      return to({ ...alias, upstreamModel, connectionId: connection.id });
+    }
     case "deprecate":
       return to({ ...alias, status: "deprecated" });
     case "retire": {
@@ -98,10 +119,7 @@ export function moveGrants(
 const SLUG_LENGTH = 40;
 
 /** A readable id: the name's slug plus a short random suffix. */
-export function newCallerId(
-  name: string,
-  suffix: string = randomBytes(4).toString("hex"),
-): CallerId {
+function slugId(name: string, fallback: string, suffix: string): string {
   const slug = name
     .normalize("NFKD")
     .replace(/\p{Mark}/gu, "")
@@ -110,5 +128,21 @@ export function newCallerId(
     .replace(/^-/, "")
     .slice(0, SLUG_LENGTH)
     .replace(/-$/, "");
-  return callerId(`${slug || "caller"}-${suffix}`);
+  return `${slug || fallback}-${suffix}`;
+}
+
+const randomSuffix = () => randomBytes(4).toString("hex");
+
+export function newCallerId(
+  name: string,
+  suffix: string = randomSuffix(),
+): CallerId {
+  return callerId(slugId(name, "caller", suffix));
+}
+
+export function newConnectionId(
+  name: string,
+  suffix: string = randomSuffix(),
+): ConnectionId {
+  return connectionId(slugId(name, "key", suffix));
 }

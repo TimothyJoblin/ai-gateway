@@ -18,6 +18,7 @@ const store = createDynamoStore({
   client: createDocumentClient(new DynamoDBClient({})),
   names: {
     callers: required(TABLE_ENV.callers),
+    connections: required(TABLE_ENV.connections),
     keys: required(TABLE_ENV.keys),
     models: required(TABLE_ENV.models),
     usage: required(TABLE_ENV.usage),

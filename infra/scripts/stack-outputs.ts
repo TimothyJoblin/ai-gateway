@@ -32,6 +32,7 @@ export async function readStack(region: string): Promise<{
     client: createDocumentClient(new DynamoDBClient({ region })),
     names: {
       callers: output(TABLE_OUTPUTS.callers),
+      connections: output(TABLE_OUTPUTS.connections),
       keys: output(TABLE_OUTPUTS.keys),
       models: output(TABLE_OUTPUTS.models),
       usage: output(TABLE_OUTPUTS.usage),

@@ -12,6 +12,7 @@ export const USER_POOL_OUTPUT = "UserPoolId";
 export const USER_POOL_CLIENT_OUTPUT = "UserPoolClientId";
 export const TABLE_OUTPUTS: Readonly<Record<TableId, string>> = {
   callers: "CallersTableName",
+  connections: "ConnectionsTableName",
   keys: "KeysTableName",
   models: "ModelsTableName",
   usage: "UsageTableName",

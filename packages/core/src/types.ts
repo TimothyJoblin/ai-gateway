@@ -1,4 +1,4 @@
-import type { AliasId, CallerId, KeyHash } from "./ids.js";
+import type { AliasId, CallerId, ConnectionId, KeyHash } from "./ids.js";
 
 export type Provider = "anthropic" | "openai";
 export type CallerKind = "person" | "app";
@@ -30,10 +30,24 @@ export type App = CallerBase & {
 
 export type Caller = Person | App;
 
+/** An upstream API key, and where and how to use it. Never holds the key. */
+export type Connection = {
+  readonly id: ConnectionId;
+  readonly name: string;
+  readonly provider: Provider;
+  readonly baseUrl: string;
+  /** The key's last four characters, or empty for a short key. */
+  readonly keyHint: string;
+  readonly createdAt: string;
+};
+
 type AliasBase = {
   readonly id: AliasId;
+  /** Always the connection's provider, when there is one. */
   readonly provider: Provider;
   readonly upstreamModel: string;
+  /** Absent means the key named at deploy time. */
+  readonly connectionId?: ConnectionId;
 };
 
 export type ModelAlias =

@@ -13,12 +13,16 @@ import {
   createAdminWrites,
   type StoreConfig,
 } from "./admin-writes.js";
+import { type ConnectionStore, createConnectionStore } from "./connections.js";
 import { parseAlias, parseCaller, parseKey, parseUsage } from "./parse.js";
 import { tables } from "./tables.js";
 
 export type DynamoStoreConfig = StoreConfig;
 
-export type DynamoStore = GatewayStore & AdminWrites & AdminReads;
+export type DynamoStore = GatewayStore &
+  AdminWrites &
+  AdminReads &
+  ConnectionStore;
 
 export function createDynamoStore(config: DynamoStoreConfig): DynamoStore {
   const { client, names } = config;
@@ -36,6 +40,7 @@ export function createDynamoStore(config: DynamoStoreConfig): DynamoStore {
   return {
     ...createAdminWrites(config),
     ...createAdminReads(config),
+    ...createConnectionStore(config),
 
     async getKey(hash: KeyHash) {
       const item = await getItem(names.keys, { [tables.keys.pk]: hash });

@@ -3,7 +3,9 @@ import {
   type ApiKeyRecord,
   type App,
   aliasId,
+  type Connection,
   callerId,
+  connectionId,
   emptyUsage,
   type GatewayStore,
   keyHash,
@@ -122,6 +124,37 @@ describe.skipIf(endpoint === null)("dynamo store", () => {
     expect(await fixture.store.getKey(hash("c"))).toBeUndefined();
     expect(await fixture.store.getAlias("missing")).toBeUndefined();
     expect(await fixture.store.getAlias("not valid!")).toBeUndefined();
+  });
+
+  it("keeps connections, and aliases that point at one", async () => {
+    const connection: Connection = {
+      id: connectionId("work-1"),
+      name: "Work",
+      provider: "openai",
+      baseUrl: "https://api.openai.com/v1",
+      keyHint: "wxyz",
+      createdAt: "2026-12-22T10:00:00.000Z",
+    };
+    const alias: ModelAlias = {
+      id: aliasId("keyed"),
+      provider: "openai",
+      upstreamModel: "up",
+      connectionId: connection.id,
+      status: "active",
+    };
+
+    await fixture.store.putConnection(connection);
+    await fixture.store.putAlias(alias);
+
+    expect(await fixture.store.getConnection(connection.id)).toEqual(
+      connection,
+    );
+    expect(await fixture.store.listConnections()).toEqual([connection]);
+    expect(await fixture.store.getAlias("keyed")).toEqual(alias);
+
+    await fixture.store.deleteConnection(connection.id);
+    await fixture.store.deleteConnection(connection.id);
+    expect(await fixture.store.getConnection(connection.id)).toBeUndefined();
   });
 
   it("returns empty usage for a missing counter", async () => {

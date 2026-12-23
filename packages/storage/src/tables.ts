@@ -2,6 +2,7 @@ import type { CreateTableCommandInput } from "@aws-sdk/client-dynamodb";
 
 export const tables = {
   callers: { pk: "id" },
+  connections: { pk: "id" },
   keys: { pk: "hash" },
   models: { pk: "id" },
   usage: { pk: "callerId", sk: "periodKey" },
@@ -15,6 +16,7 @@ export type TableNames = Readonly<Record<TableId, string>>;
 /** Environment variables that hand a Lambda function its table names. */
 export const TABLE_ENV: Readonly<Record<TableId, string>> = {
   callers: "CALLERS_TABLE",
+  connections: "CONNECTIONS_TABLE",
   keys: "KEYS_TABLE",
   models: "MODELS_TABLE",
   usage: "USAGE_TABLE",

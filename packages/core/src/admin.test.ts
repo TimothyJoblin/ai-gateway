@@ -6,8 +6,8 @@ import {
   type TransitionError,
   transitionAlias,
 } from "./admin.js";
-import { aliasId, callerId } from "./ids.js";
-import type { Caller, ModelAlias } from "./types.js";
+import { aliasId, callerId, connectionId } from "./ids.js";
+import type { Caller, Connection, ModelAlias } from "./types.js";
 
 const claude = aliasId("claude-a");
 const claudeB = aliasId("claude-b");
@@ -154,5 +154,55 @@ describe("newCallerId", () => {
 
   it("differs between calls for the same name", () => {
     expect(newCallerId("bot")).not.toBe(newCallerId("bot"));
+  });
+});
+
+describe("repointing an alias's key", () => {
+  const work: Connection = {
+    id: connectionId("work"),
+    name: "Work",
+    provider: "anthropic",
+    baseUrl: "https://api.anthropic.com",
+    keyHint: "wxyz",
+    createdAt: "2026-12-22T10:00:00.000Z",
+  };
+  const keyed = { ...active, connectionId: connectionId("old") };
+  const to = (connection?: Connection | null) =>
+    transitionAlias(
+      keyed,
+      {
+        type: "repoint",
+        upstreamModel: "up-new",
+        ...(connection === undefined ? {} : { connection }),
+      },
+      aliases,
+    );
+
+  it("keeps the key when none is named", () => {
+    expect(to()).toEqual({
+      ok: true,
+      value: { ...keyed, upstreamModel: "up-new" },
+    });
+  });
+
+  it("takes the named connection", () => {
+    expect(to(work)).toEqual({
+      ok: true,
+      value: { ...active, upstreamModel: "up-new", connectionId: work.id },
+    });
+  });
+
+  it("goes back to the deploy-time key on null", () => {
+    expect(to(null)).toEqual({
+      ok: true,
+      value: { ...active, upstreamModel: "up-new" },
+    });
+  });
+
+  it("refuses a connection for the other API", () => {
+    expect(to({ ...work, provider: "openai" })).toEqual({
+      ok: false,
+      error: "provider_mismatch",
+    });
   });
 });

@@ -25,6 +25,7 @@ export class Data extends Construct {
     };
     this.tables = {
       callers: table("callers"),
+      connections: table("connections"),
       keys: table("keys"),
       models: table("models"),
       usage: table("usage"),

@@ -1,4 +1,4 @@
-import type { AliasId, CallerId, PeriodKey } from "./ids.js";
+import type { AliasId, CallerId, ConnectionId, PeriodKey } from "./ids.js";
 import { periodKey, resetAt } from "./periods.js";
 import type {
   ApiKeyRecord,
@@ -24,6 +24,7 @@ export type Decision =
       readonly ok: true;
       readonly provider: Provider;
       readonly upstreamModel: string;
+      readonly connectionId?: ConnectionId;
       readonly periodKey: PeriodKey;
       readonly deprecated: boolean;
     }
@@ -103,6 +104,9 @@ export function authorize(input: AuthorizeInput): Decision {
     ok: true,
     provider: alias.provider,
     upstreamModel: alias.upstreamModel,
+    ...(alias.connectionId === undefined
+      ? {}
+      : { connectionId: alias.connectionId }),
     periodKey: usagePeriodKey(caller, now),
     deprecated,
   };

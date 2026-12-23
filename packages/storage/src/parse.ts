@@ -2,7 +2,9 @@ import {
   type ApiKeyRecord,
   aliasId,
   type Caller,
+  type Connection,
   callerId,
+  connectionId,
   keyHash,
   type Limit,
   type ModelAlias,
@@ -129,11 +131,26 @@ export function parseAlias(item: unknown, key: string): ModelAlias {
     id: r.idField("id", aliasId),
     provider: r.oneOf("provider", ["anthropic", "openai"]),
     upstreamModel: r.string("upstreamModel"),
+    ...(r.row.connectionId === undefined
+      ? {}
+      : { connectionId: r.idField("connectionId", connectionId) }),
   };
   const status = r.oneOf("status", ["active", "deprecated", "retired"]);
   if (status !== "retired") return { ...base, status };
   if (r.row.replacedBy === undefined) return { ...base, status };
   return { ...base, status, replacedBy: r.idField("replacedBy", aliasId) };
+}
+
+export function parseConnection(item: unknown, key: string): Connection {
+  const r = reader("connections", key, item);
+  return {
+    id: r.idField("id", connectionId),
+    name: r.string("name"),
+    provider: r.oneOf("provider", ["anthropic", "openai"]),
+    baseUrl: r.string("baseUrl"),
+    keyHint: r.string("keyHint"),
+    createdAt: r.string("createdAt"),
+  };
 }
 
 export function parseKey(item: unknown, key: string): ApiKeyRecord {
