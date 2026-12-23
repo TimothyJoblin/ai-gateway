@@ -61,7 +61,7 @@ For example, this command sends Claude calls to Anthropic and keeps OpenAI calls
 ANTHROPIC_BASE_URL=https://api.anthropic.com ANTHROPIC_API_KEY=<anthropic-key> pnpm dev:gateway
 ```
 
-The base URL has no `/v1`. The gateway adds the provider's path. The `claude-standard` alias points at `claude-sonnet-5-5`. To use another model, edit `upstreamModel` in `apps/gateway/dev/seed.json` and restart the gateway.
+The base URL follows each SDK's habit. The Anthropic one has no `/v1`, and the OpenAI one ends in it, as in `https://api.openai.com/v1`. The gateway adds `/v1/messages` or `/chat/completions`. The local gateway has no saved upstream keys, because those are added through the admin API of a deployed stack. The `claude-standard` alias points at `claude-sonnet-5-5`. To use another model, edit `upstreamModel` in `apps/gateway/dev/seed.json` and restart the gateway.
 
 ## Run the DynamoDB tests
 
