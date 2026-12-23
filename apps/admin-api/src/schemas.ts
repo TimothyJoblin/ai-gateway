@@ -1,7 +1,10 @@
 import {
   type AliasChange,
+  type AliasId,
   aliasId,
+  type ConnectionId,
   callerId,
+  connectionId,
   periodKeyFromString,
 } from "@gateway/core";
 import { z } from "zod";
@@ -62,32 +65,93 @@ export const callerPatch = z
   .refine((patch) => Object.keys(patch).length > 0, "nothing to change");
 
 const upstreamModel = z.string().min(1).max(200);
+const provider = z.enum(["anthropic", "openai"]);
+const connection = branded(connectionId);
 
-export const newAlias = z.strictObject({
-  id: alias,
-  provider: z.enum(["anthropic", "openai"]),
-  upstreamModel,
-});
+export const newAlias = z.union(
+  [
+    z.strictObject({ id: alias, upstreamModel, connectionId: connection }),
+    z.strictObject({ id: alias, upstreamModel, provider }),
+  ],
+  {
+    error:
+      "send {id, upstreamModel, connectionId} or {id, upstreamModel, provider}",
+  },
+);
+
+/** A patch names a connection by id. The handler looks it up. */
+export type AliasPatch =
+  | {
+      readonly type: "repoint";
+      readonly upstreamModel: string;
+      readonly connectionId?: ConnectionId | null;
+    }
+  | Exclude<AliasChange, { type: "repoint" }>;
 
 export const aliasPatch = z.union(
   [
     z
-      .strictObject({ upstreamModel })
-      .transform((body): AliasChange => ({ type: "repoint", ...body })),
+      .strictObject({
+        upstreamModel,
+        connectionId: connection.nullable().exactOptional(),
+      })
+      .transform((body): AliasPatch => ({ type: "repoint", ...body })),
     z
       .strictObject({ status: z.literal("deprecated") })
-      .transform((): AliasChange => ({ type: "deprecate" })),
+      .transform((): AliasPatch => ({ type: "deprecate" })),
     z
       .strictObject({ status: z.literal("retired"), replacedBy: alias })
       .transform(
-        ({ replacedBy }): AliasChange => ({ type: "retire", replacedBy }),
+        ({ replacedBy }: { replacedBy: AliasId }): AliasPatch => ({
+          type: "retire",
+          replacedBy,
+        }),
       ),
   ],
   {
     error:
-      'send one of {upstreamModel}, {status: "deprecated"} or {status: "retired", replacedBy}',
+      'send one of {upstreamModel, connectionId?}, {status: "deprecated"} or {status: "retired", replacedBy}',
   },
 );
+
+/** Stored keys are sent as a header, so only visible ASCII can work. */
+const apiKey = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4096)
+  .regex(/^[\x21-\x7e]+$/, "must be printable ASCII with no spaces");
+
+const baseUrl = z
+  .string()
+  .trim()
+  .max(2048)
+  .transform((raw, ctx) => {
+    const url = URL.parse(raw);
+    if (
+      url?.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== "" ||
+      /[?#]/.test(raw)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "must be an https URL with no user, query or fragment",
+      });
+      return z.NEVER;
+    }
+    return url.href.replace(/\/+$/, "");
+  });
+
+export const newConnection = z.strictObject({
+  name,
+  provider,
+  baseUrl: baseUrl.exactOptional(),
+  apiKey,
+});
+
+/** The provider and base URL never change, so a stored key keeps its host. */
+export const connectionPatch = z.strictObject({ apiKey });
 
 export const grantMove = z.strictObject({ to: alias });
 

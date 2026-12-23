@@ -39,7 +39,7 @@ function grantViews(
   return grants.flatMap((grant) => {
     const alias = aliases.find((a) => a.id === grant);
     if (alias === undefined) return [];
-    const { upstreamModel: _hidden, ...view } = alias;
+    const { upstreamModel: _model, connectionId: _key, ...view } = alias;
     return [view];
   });
 }

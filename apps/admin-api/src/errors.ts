@@ -33,7 +33,10 @@ const TRANSITION: Readonly<Record<TransitionError, Rejection>> = {
   unknown_replacement: [400, "replacedBy names no model alias"],
   self_replacement: [400, "A model alias cannot replace itself"],
   retired_replacement: [400, "replacedBy names a retired model alias"],
-  provider_mismatch: [400, "replacedBy must have the same provider"],
+  provider_mismatch: [
+    400,
+    "The replacement and the key must use the same API as the alias",
+  ],
 };
 
 const MOVE: Readonly<Record<MoveError, Rejection>> = {

@@ -1,10 +1,16 @@
 import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { SSMClient } from "@aws-sdk/client-ssm";
 import { createDocumentClient, createDynamoStore } from "@gateway/storage";
 import { handle } from "@hono/aws-lambda";
 import { createAdminApp } from "./app.js";
 import { listPoolUsers } from "./cognito.js";
-import { TABLE_ENV, USER_POOL_ENV } from "./contract.js";
+import { ssmConnectionKeys } from "./connection-keys.js";
+import {
+  CONNECTION_KEY_PREFIX_ENV,
+  TABLE_ENV,
+  USER_POOL_ENV,
+} from "./contract.js";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -30,6 +36,11 @@ const listUsers = listPoolUsers(
   required(USER_POOL_ENV),
 );
 
+const connectionKeys = ssmConnectionKeys(
+  new SSMClient({}),
+  required(CONNECTION_KEY_PREFIX_ENV),
+);
+
 export const handler = handle(
-  createAdminApp({ store, listUsers, now: () => new Date() }),
+  createAdminApp({ store, connectionKeys, listUsers, now: () => new Date() }),
 );
