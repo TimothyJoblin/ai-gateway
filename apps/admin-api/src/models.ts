@@ -4,6 +4,7 @@ import {
   aliasId,
   type Connection,
   type ConnectionId,
+  detachAlias,
   type ModelAlias,
   moveGrants,
   transitionAlias,
@@ -89,6 +90,29 @@ export function modelRoutes({ store }: AdminDeps): Hono {
     if (!result.ok) throw transitionRejected(result.error);
     await store.putAlias(result.value);
     return c.json(result.value);
+  });
+
+  routes.delete("/:id", async (c) => {
+    const id = pathAlias(c.req.param("id"));
+    const [callers, aliases] = await Promise.all([
+      store.listCallers(),
+      store.listAliases(),
+    ]);
+    const alias = aliases.find((a) => a.id === id);
+    if (alias === undefined) throw notFound("Model alias");
+    if (alias.status !== "retired") {
+      throw new ApiError(
+        409,
+        "not_retired",
+        "Retire the model alias before deleting it",
+      );
+    }
+    const changed = detachAlias(alias, callers, aliases);
+    // The alias goes last, so a retry after a failure finishes the job.
+    for (const caller of changed.callers) await store.putCaller(caller);
+    for (const other of changed.aliases) await store.putAlias(other);
+    await store.deleteAlias(id);
+    return c.json(alias);
   });
 
   routes.post("/:from/move", async (c) => {

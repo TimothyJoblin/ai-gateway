@@ -29,6 +29,7 @@ export function createMemoryAdminStore() {
     deleteConnection: async (id) => void connections.delete(id),
     putKey: async (key) => void keys.set(key.hash, key),
     putAlias: async (alias) => void aliases.set(alias.id, alias),
+    deleteAlias: async (id) => void aliases.delete(id),
     listCallers: async () => [...callers.values()],
     listAliases: async () => [...aliases.values()],
     listKeys: async (id) => [...keys.values()].filter((k) => k.callerId === id),

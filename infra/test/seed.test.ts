@@ -18,6 +18,7 @@ function tables() {
     putCaller: async (caller) => void callers.set(caller.id, caller),
     putKey: async (key) => void keys.set(key.hash, key),
     putAlias: async (alias) => void aliases.set(alias.id, alias),
+    deleteAlias: async (id) => void aliases.delete(id),
   };
   return { callers, keys, aliases, writes };
 }

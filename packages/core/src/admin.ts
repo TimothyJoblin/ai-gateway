@@ -116,6 +116,35 @@ export function moveGrants(
   return { ok: true, value: moved };
 }
 
+/**
+ * What must change before the retired alias `removed` can go. Callers lose
+ * the grant, so a later alias of the same name does not let them in. Aliases
+ * it replaced name its own replacement instead.
+ */
+export function detachAlias(
+  removed: Extract<ModelAlias, { status: "retired" }>,
+  callers: readonly Caller[],
+  aliases: readonly ModelAlias[],
+): { readonly callers: Caller[]; readonly aliases: ModelAlias[] } {
+  return {
+    callers: callers
+      .filter((caller) => caller.grants.includes(removed.id))
+      .map((caller) => ({
+        ...caller,
+        grants: caller.grants.filter((grant) => grant !== removed.id),
+      })),
+    aliases: aliases.flatMap((alias) => {
+      if (alias.status !== "retired" || alias.replacedBy !== removed.id) {
+        return [];
+      }
+      const { replacedBy: _removed, ...rest } = alias;
+      return removed.replacedBy === undefined
+        ? [rest]
+        : [{ ...rest, replacedBy: removed.replacedBy }];
+    }),
+  };
+}
+
 const SLUG_LENGTH = 40;
 
 /** A readable id: the name's slug plus a short random suffix. */
