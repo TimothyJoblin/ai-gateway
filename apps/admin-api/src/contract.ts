@@ -1,6 +1,6 @@
 // What the infrastructure must set up for the admin API. `infra` imports these
 // names, so the two sides cannot drift.
-export { TABLE_ENV } from "@gateway/storage";
+export { CONNECTION_KEY_PREFIX_ENV, TABLE_ENV } from "@gateway/storage";
 
 /** Environment variable naming the user pool whose users admins can list. */
 export const USER_POOL_ENV = "USER_POOL_ID";

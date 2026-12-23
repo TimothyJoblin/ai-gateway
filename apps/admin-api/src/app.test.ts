@@ -61,6 +61,10 @@ const routes = [
   ["PATCH", "/models/claude-a"],
   ["POST", "/models/claude-a/move"],
   ["GET", "/users"],
+  ["GET", "/connections"],
+  ["POST", "/connections"],
+  ["PATCH", "/connections/work"],
+  ["DELETE", "/connections/work"],
 ] as const;
 
 describe("admin group", () => {

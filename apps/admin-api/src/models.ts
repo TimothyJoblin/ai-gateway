@@ -1,6 +1,9 @@
 import {
+  type AliasChange,
   type AliasId,
   aliasId,
+  type Connection,
+  type ConnectionId,
   type ModelAlias,
   moveGrants,
   transitionAlias,
@@ -14,7 +17,7 @@ import {
 } from "./errors.js";
 import { parseBody } from "./request.js";
 import type { ModelsResponse, MoveResponse } from "./responses.js";
-import { aliasPatch, grantMove, newAlias } from "./schemas.js";
+import { type AliasPatch, aliasPatch, grantMove, newAlias } from "./schemas.js";
 import type { AdminDeps } from "./store.js";
 
 function pathAlias(raw: string): AliasId {
@@ -29,6 +32,27 @@ function pathAlias(raw: string): AliasId {
 export function modelRoutes({ store }: AdminDeps): Hono {
   const routes = new Hono();
 
+  const namedConnection = async (id: ConnectionId): Promise<Connection> => {
+    const connection = await store.getConnection(id);
+    if (connection === undefined) {
+      throw new ApiError(
+        400,
+        "unknown_connection",
+        "connectionId names no upstream key",
+      );
+    }
+    return connection;
+  };
+
+  const toChange = async (patch: AliasPatch): Promise<AliasChange> => {
+    if (patch.type !== "repoint") return patch;
+    const { type, upstreamModel, connectionId } = patch;
+    if (connectionId === undefined) return { type, upstreamModel };
+    const connection =
+      connectionId === null ? null : await namedConnection(connectionId);
+    return { type, upstreamModel, connection };
+  };
+
   routes.get("/", async (c) => {
     const models = await store.listAliases();
     return c.json({
@@ -42,17 +66,25 @@ export function modelRoutes({ store }: AdminDeps): Hono {
     if ((await store.getAlias(input.id)) !== undefined) {
       throw new ApiError(409, "alias_exists", `${input.id} already exists`);
     }
-    const alias: ModelAlias = { ...input, status: "active" };
+    const alias: ModelAlias =
+      "connectionId" in input
+        ? {
+            ...input,
+            provider: (await namedConnection(input.connectionId)).provider,
+            status: "active",
+          }
+        : { ...input, status: "active" };
     await store.putAlias(alias);
     return c.json(alias, 201);
   });
 
   routes.patch("/:id", async (c) => {
     const id = pathAlias(c.req.param("id"));
-    const change = await parseBody(c, aliasPatch);
+    const patch = await parseBody(c, aliasPatch);
     const aliases = await store.listAliases();
     const alias = aliases.find((a) => a.id === id);
     if (alias === undefined) throw notFound("Model alias");
+    const change = await toChange(patch);
     const result = transitionAlias(alias, change, aliases);
     if (!result.ok) throw transitionRejected(result.error);
     await store.putAlias(result.value);
