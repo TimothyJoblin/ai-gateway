@@ -95,7 +95,7 @@ function AdminPages({
       <ErrorNote message={error} />
       {data === undefined ? (
         error === undefined ? (
-          <p className="loading">Loading callers and models…</p>
+          <p className="loading">Loading callers, models and keys…</p>
         ) : (
           <button type="button" className="button" onClick={reload}>
             Try again
