@@ -42,20 +42,21 @@ The functions run on the `nodejs26.x` runtime on ARM64. If CloudFormation report
 
 ## Calls to the gateway
 
-The gateway answers its own errors in the format of the endpoint you called. An error from the provider passes through unchanged, in the provider's own words. The message tells you which one answered.
+The gateway answers its own errors in the format of the endpoint you called. An error from the provider passes through in the provider's own words. If it quotes the upstream key, the gateway replaces the key with `[redacted]`. The message tells you which one answered.
 
-| Status and code               | Message from the gateway                                    | Cause and fix                                                                                                                                        |
-| ----------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 401 `bad_key`                 | `Invalid gateway key`                                       | The key is wrong, or you sent a provider key to the gateway. Send a gateway key that starts with `gw_`.                                              |
-| 401 `revoked_key`             | `This gateway key has been revoked`                         | Make a new key.                                                                                                                                      |
-| 403 `suspended`               | `This caller is suspended`                                  | An admin reactivates the caller in its panel on **Callers**.                                                                                         |
-| 403 `no_grant`                | `This caller has no access to model <alias>`                | An admin adds the alias to the caller's **Model access**.                                                                                            |
-| 404 `unknown_model`           | `Unknown model <alias>`                                     | The `model` field must name an alias from the **Models** page, not a provider's model name.                                                          |
-| 404 `retired`                 | `Model <alias> is retired, use <other-alias>`               | Change `model` to the alias that the message names.                                                                                                  |
-| 400 `wrong_endpoint`          | `Model <alias> is served on <path>`                         | You sent a Claude alias to the OpenAI endpoint, or the reverse. Call the path that the message names.                                                |
-| 429 `over_limit`              | `Token limit reached for this period`                       | The caller used their tokens for the day or month. The `retry-after` header gives the seconds until the period resets. An admin can raise the limit. |
-| 502 `upstream_unavailable`    | `The upstream provider could not be reached`                | The function could not connect to the provider. Try again, and check the provider's status page.                                                     |
-| 503 `provider_not_configured` | `The <provider> provider is not configured on this gateway` | The last deploy had no `-c anthropicKeyParam` or `-c openaiKeyParam` for this provider. Deploy again with the flag. Every deploy needs every flag.   |
+| Status and code               | Message from the gateway                                    | Cause and fix                                                                                                                                                                                                     |
+| ----------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 401 `bad_key`                 | `Invalid gateway key`                                       | The key is wrong, or you sent a provider key to the gateway. Send a gateway key that starts with `gw_`.                                                                                                           |
+| 401 `revoked_key`             | `This gateway key has been revoked`                         | Make a new key.                                                                                                                                                                                                   |
+| 403 `suspended`               | `This caller is suspended`                                  | An admin reactivates the caller in its panel on **Callers**.                                                                                                                                                      |
+| 403 `no_grant`                | `This caller has no access to model <alias>`                | An admin adds the alias to the caller's **Model access**.                                                                                                                                                         |
+| 404 `unknown_model`           | `Unknown model <alias>`                                     | The `model` field must name an alias from the **Models** page, not a provider's model name.                                                                                                                       |
+| 404 `retired`                 | `Model <alias> is retired, use <other-alias>`               | Change `model` to the alias that the message names.                                                                                                                                                               |
+| 400 `wrong_endpoint`          | `Model <alias> is served on <path>`                         | You sent a Claude alias to the OpenAI endpoint, or the reverse. Call the path that the message names.                                                                                                             |
+| 429 `over_limit`              | `Token limit reached for this period`                       | The caller used their tokens for the day or month. The `retry-after` header gives the seconds until the period resets. An admin can raise the limit.                                                              |
+| 502 `upstream_unavailable`    | `The upstream provider could not be reached`                | The function could not connect to the provider, or the provider answered with a redirect. Try again, and check the status page and the base URL.                                                                  |
+| 503 `provider_not_configured` | `The <provider> provider is not configured on this gateway` | The model uses the deploy-time key and there is none. On **Models**, click **Repoint** and choose a saved key, or deploy again with `-c anthropicKeyParam` or `-c openaiKeyParam`. Every deploy needs every flag. |
+| 503 `provider_not_configured` | `The upstream key for this model is missing. ...`           | The model's saved key is gone from SSM. On **Models**, click **Replace key**, or repoint the model to another key.                                                                                                |
 
 ### The response is `{"error":"forbidden"}` with 403
 
@@ -63,7 +64,7 @@ You called `FunctionUrl` instead of `GatewayUrl`. Only CloudFront sends the secr
 
 ### Every call fails with 500 or 502 right after a deploy
 
-The function reads the provider keys from SSM when it starts. When that read fails, every call fails. Common causes:
+The function reads the deploy-time keys from SSM when it starts. When that read fails, every call fails. Common causes:
 
 - The parameter name in the `-c` flag does not match the parameter.
 - The parameter is in another region.
@@ -80,7 +81,7 @@ The log holds one JSON line per call, with the caller, the alias, the status, an
 
 ### The provider answers 401 or 403
 
-The error is in the provider's own words, for example Anthropic's `invalid x-api-key`. The provider key in SSM is wrong or revoked. Overwrite the parameter, as [Redeploy after a change](deploy.md#redeploy-after-a-change) describes. Running instances keep the old key until Lambda replaces them.
+The error is in the provider's own words, for example Anthropic's `invalid x-api-key`. The key is wrong or revoked. For a saved key, click **Replace key** on **Models**, and allow a minute. For a deploy-time key, overwrite the parameter, as [Redeploy after a change](deploy.md#redeploy-after-a-change) describes. Running instances keep the old deploy-time key until Lambda replaces them.
 
 ### The provider answers 404 for the model
 
@@ -98,7 +99,7 @@ The gateway checks the limit before a call and counts the tokens after the reply
 
 ### You do not need Bedrock access
 
-The gateway calls the Anthropic and OpenAI APIs with your own keys. Bedrock is not an upstream yet. A new AWS account often has a Bedrock quota of zero tokens a day and gets `AccessDenied` on Claude models, even after the model agreement shows as available. That does not affect the gateway.
+The gateway calls the Anthropic and OpenAI APIs, or APIs compatible with them, with your own keys. Bedrock is not an upstream yet. A new AWS account often has a Bedrock quota of zero tokens a day and gets `AccessDenied` on Claude models, even after the model agreement shows as available. That does not affect the gateway.
 
 ## Sign-in and the web page
 

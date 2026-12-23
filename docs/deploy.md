@@ -20,7 +20,7 @@ Corepack installs the pnpm version that the repository names. Node.js 24 include
 You also need these accounts and keys:
 
 - AWS credentials that can create IAM roles, Lambda functions, CloudFront distributions, DynamoDB tables, a Cognito user pool, an S3 bucket, a secret in Secrets Manager, and an API Gateway HTTP API. An administrator role in an account you control is the simplest choice.
-- An API key from the [Anthropic Console](https://console.anthropic.com/), an API key from the [OpenAI platform](https://platform.openai.com/), or both. The gateway turns on a provider only when you give it that provider's key.
+- An API key from the [Anthropic Console](https://console.anthropic.com/), an API key from the [OpenAI platform](https://platform.openai.com/), or both. You can give a key to the deploy, as this guide does, or add it on the web page after the deploy.
 
 You do not need Amazon Bedrock access. The gateway calls the Anthropic and OpenAI APIs directly.
 
@@ -89,7 +89,9 @@ The command bootstraps the account from `aws sts get-caller-identity` in the reg
 
 ## Store the provider keys
 
-The gateway reads each provider key from an SSM Parameter Store SecureString when a Lambda instance starts. You create the parameter yourself, and the deploy only receives its name.
+This section is optional. An admin can add keys on the **Models** page instead, as [Give access from the web page](#give-access-from-the-web-page) describes. Keys given to the deploy serve the models that have no saved key, including the ones that `pnpm seed:aws` makes.
+
+The gateway reads each deploy-time key from an SSM Parameter Store SecureString when a Lambda instance starts. You create the parameter yourself, and the deploy only receives its name.
 
 1. Read the key into a shell variable without echoing it:
 
@@ -118,7 +120,7 @@ The parameter names in this guide are examples. Any name works if you pass the s
 
 ## Deploy the stack
 
-Run the deploy with one `-c` flag for each provider you stored a key for:
+Run the deploy with one `-c` flag for each provider you stored a key for, or with none:
 
 ```sh
 pnpm deploy:aws \
@@ -128,13 +130,13 @@ pnpm deploy:aws \
 
 `pnpm deploy:aws` runs `cdk deploy` on the `AiGateway` stack. It accepts these context flags:
 
-| Flag                          | Effect                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| `-c anthropicKeyParam=<name>` | Turns on the Anthropic endpoint with the key in SSM parameter `<name>`. |
-| `-c openaiKeyParam=<name>`    | Turns on the OpenAI endpoint with the key in SSM parameter `<name>`.    |
-| `-c region=<region>`          | Deploys to `<region>`. Overrides `AWS_REGION`.                          |
+| Flag                          | Effect                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `-c anthropicKeyParam=<name>` | Sets the deploy-time Anthropic key to the key in SSM parameter `<name>`. |
+| `-c openaiKeyParam=<name>`    | Sets the deploy-time OpenAI key to the key in SSM parameter `<name>`.    |
+| `-c region=<region>`          | Deploys to `<region>`. Overrides `AWS_REGION`.                           |
 
-A provider without a flag is off. A call to its endpoint gets 503 with the code `provider_not_configured`. Other `cdk deploy` options pass through, for example `--require-approval never`.
+Without a flag, a provider has no deploy-time key. A call to a model that needs one gets 503 with the code `provider_not_configured`. Models with a saved key work either way. Other `cdk deploy` options pass through, for example `--require-approval never`.
 
 CDK lists the IAM changes and asks `Do you wish to deploy these changes (y/n)?`. Type `y`. The first deploy takes about five minutes.
 
@@ -144,6 +146,7 @@ When the deploy ends, CDK prints the stack outputs:
 Outputs:
 AiGateway.AdminApiUrl = https://<id>.execute-api.<region>.amazonaws.com
 AiGateway.CallersTableName = AiGateway-Datacallers...
+AiGateway.ConnectionsTableName = AiGateway-Dataconnections...
 AiGateway.FunctionUrl = https://<id>.lambda-url.<region>.on.aws/
 AiGateway.GatewayUrl = https://<gateway-id>.cloudfront.net
 AiGateway.KeysTableName = AiGateway-Datakeys...
@@ -221,9 +224,16 @@ A rerun with the same username sets the password again and keeps the user's call
 
 1. Open `WebUrl` and sign in with the admin username and password. The page shows **Callers**, **Models**, and **My access**.
 
-2. Make a model alias. On **Models**, click **New alias**. Enter the alias that callers will send in `model`, for example `claude-standard`. Choose the provider. Enter the provider's own model name in **Upstream model**, for example `claude-sonnet-5-5`. Click **Create alias**.
+2. Add a model. On **Models**, click **Add model**.
+   - In **Name callers use**, enter the alias that callers will send in `model`, for example `claude-standard`.
+   - In **Upstream key**, choose a saved key, a key from the deploy, or **Add a new key**. A new key needs a **Key name**, an **API standard** (Anthropic Messages or OpenAI Chat Completions), the **API key**, and a **Base URL**. Keep the base URL that the form fills in, unless you use a proxy or a compatible vendor.
+   - In **Upstream model**, enter the provider's own model name, for example `claude-sonnet-5-5`.
 
-   The seed script already made `claude-standard` or `gpt-standard`. You can use that alias instead.
+   Click **Add model**. The seed script already made `claude-standard` or `gpt-standard`. You can use that alias instead.
+
+   The base URL follows each SDK's habit: `https://api.anthropic.com` for Anthropic, and `https://api.openai.com/v1` for OpenAI. The gateway adds `/v1/messages` or `/chat/completions`. It must use `https`, and the gateway does not follow redirects from it. To use another host, add a new key, because a saved key's base URL cannot change.
+
+   To replace or remove a saved key, use **Upstream keys** on the same page. Calls switch to a replaced key within a minute. You cannot remove a key while a model that is not retired uses it.
 
 3. Make a caller. On **Callers**, click **New caller**. Choose **Person** for a member of staff with a sign-in user, or **App** for a service. An app needs an owner, who must already be a person caller. Select the models in **Model access** and set a **Usage limit**. Click **Create person** or **Create app**.
 
@@ -366,9 +376,11 @@ pnpm deploy:aws \
 	-c openaiKeyParam=/ai-gateway/openai-key
 ```
 
-A deploy without a provider's flag turns that provider off. The tables, users, callers, keys, and usage stay as they are.
+A deploy without a provider's flag removes that deploy-time key. The tables, users, callers, keys, saved upstream keys, and usage stay as they are.
 
-To change a provider key, overwrite the parameter:
+To change a saved key, click **Replace key** on **Models**. No deploy is needed.
+
+To change a deploy-time key, overwrite the parameter:
 
 ```sh
 aws ssm put-parameter --name /ai-gateway/anthropic-key --type SecureString --overwrite --value "$ANTHROPIC_KEY"
@@ -384,7 +396,7 @@ A deployment lives in one region. To move it, deploy a second stack and remove t
 2. Bootstrap the new region.
 3. Store the provider keys in the new region.
 4. Deploy with the same `-c` flags.
-5. Create the admin, the aliases, the callers, and the keys again. Nothing moves from the old stack.
+5. Create the admin, the upstream keys, the models, the callers, and the gateway keys again. Nothing moves from the old stack.
 6. Give your users the new `GatewayUrl` and `WebUrl`.
 7. Tear down the old stack with `pnpm --filter @gateway/infra exec cdk destroy -c region=<old-region>`.
 
@@ -393,7 +405,7 @@ A deployment lives in one region. To move it, deploy a second stack and remove t
 Every resource bills per use except these:
 
 - The Secrets Manager secret that holds the CloudFront header value. Secrets Manager bills each secret per month.
-- Storage: the four DynamoDB tables with point-in-time recovery, the CloudWatch log groups (kept for one month), the web page in S3, and the deploy files in the `CDKToolkit` bucket.
+- Storage: the five DynamoDB tables with point-in-time recovery, the CloudWatch log groups (kept for one month), the web page in S3, and the deploy files in the `CDKToolkit` bucket.
 
 Lambda, API Gateway, DynamoDB requests, and CloudFront bill per request, so they cost nothing while nobody calls the gateway. Cognito bills per monthly active user. Model calls bill to your Anthropic and OpenAI accounts at the providers' prices. Check the AWS pricing pages for your region for current rates.
 
@@ -407,15 +419,16 @@ Lambda, API Gateway, DynamoDB requests, and CloudFront bill per request, so they
 
    Type `y` to confirm. The command takes several minutes.
 
-   The stack sets every resource that holds data to be deleted, not kept. This deletes all callers, keys, aliases, usage history, and Cognito users, and the point-in-time recovery backups go with the tables. Export anything you want to keep first.
+   The stack sets every resource that holds data to be deleted, not kept. This deletes all callers, keys, aliases, upstream key records, usage history, and Cognito users, and the point-in-time recovery backups go with the tables. Export anything you want to keep first.
 
 2. Remove what the stack leaves behind:
 
-   | Left behind                                                                                                                | Why                                                                                                                                                       | How to remove it                                                                                                                                                |
-   | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | The SSM parameters with your provider keys                                                                                 | You made them outside the stack.                                                                                                                          | `aws ssm delete-parameter --name /ai-gateway/anthropic-key`, and the same for OpenAI. Revoke the keys at the providers too.                                     |
-   | Log groups named `/aws/lambda/AiGateway-CustomS3AutoDeleteObjects...` and `/aws/lambda/AiGateway-CustomCDKBucketDeploy...` | Two CDK helper functions write their logs without a log group in the stack.                                                                               | `aws logs describe-log-groups --log-group-name-prefix /aws/lambda/AiGateway-` lists them. Delete each with `aws logs delete-log-group --log-group-name <name>`. |
-   | The `CDKToolkit` stack                                                                                                     | Bootstrapping made it, and other CDK apps in the account may use it.                                                                                      | Keep it if anything else uses CDK. Otherwise `aws cloudformation delete-stack --stack-name CDKToolkit`.                                                         |
-   | The bucket `cdk-<qualifier>-assets-<account-id>-<region>`                                                                  | The bootstrap template retains it, even when you delete `CDKToolkit`. It holds the Lambda bundles and the web page from each deploy, and no gateway data. | Empty it, including old object versions, then delete it in the S3 console.                                                                                      |
+   | Left behind                                                                                                                | Why                                                                                                                                                       | How to remove it                                                                                                                                                                                        |
+   | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | The SSM parameters under `/AiGateway/connections/`, one for each key saved on the web page                                 | The admin function made them, not the stack.                                                                                                              | `aws ssm get-parameters-by-path --path /AiGateway/connections --query "Parameters[].Name"` lists them. Delete each with `aws ssm delete-parameter --name <name>`. Revoke the keys at the providers too. |
+   | The SSM parameters with your provider keys                                                                                 | You made them outside the stack.                                                                                                                          | `aws ssm delete-parameter --name /ai-gateway/anthropic-key`, and the same for OpenAI. Revoke the keys at the providers too.                                                                             |
+   | Log groups named `/aws/lambda/AiGateway-CustomS3AutoDeleteObjects...` and `/aws/lambda/AiGateway-CustomCDKBucketDeploy...` | Two CDK helper functions write their logs without a log group in the stack.                                                                               | `aws logs describe-log-groups --log-group-name-prefix /aws/lambda/AiGateway-` lists them. Delete each with `aws logs delete-log-group --log-group-name <name>`.                                         |
+   | The `CDKToolkit` stack                                                                                                     | Bootstrapping made it, and other CDK apps in the account may use it.                                                                                      | Keep it if anything else uses CDK. Otherwise `aws cloudformation delete-stack --stack-name CDKToolkit`.                                                                                                 |
+   | The bucket `cdk-<qualifier>-assets-<account-id>-<region>`                                                                  | The bootstrap template retains it, even when you delete `CDKToolkit`. It holds the Lambda bundles and the web page from each deploy, and no gateway data. | Empty it, including old object versions, then delete it in the S3 console.                                                                                                                              |
 
 If something fails, see [Troubleshooting](troubleshooting.md).
