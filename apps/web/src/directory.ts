@@ -1,5 +1,5 @@
 import type { UsageResponse } from "@gateway/admin-api/contract";
-import type { Caller, ModelAlias } from "@gateway/core";
+import type { Caller, Connection, ModelAlias } from "@gateway/core";
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "./api.js";
 import { useLoad } from "./hooks.js";
@@ -7,17 +7,19 @@ import { useLoad } from "./hooks.js";
 export type Directory = {
   readonly callers: readonly Caller[];
   readonly models: readonly ModelAlias[];
+  readonly connections: readonly Connection[];
 };
 
-/** Every caller and model alias. Both pages need both. */
+/** Every caller, model alias and upstream key. */
 export function useDirectory(api: Api) {
   return useLoad<Directory>(
     useCallback(async () => {
-      const [{ callers }, { models }] = await Promise.all([
+      const [{ callers }, { models }, { connections }] = await Promise.all([
         api.listCallers(),
         api.listModels(),
+        api.listConnections(),
       ]);
-      return { callers, models };
+      return { callers, models, connections };
     }, [api]),
   );
 }

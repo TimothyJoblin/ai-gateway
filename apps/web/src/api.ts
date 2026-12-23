@@ -2,6 +2,8 @@ import type {
   AliasPatchRequest,
   CallerPatchRequest,
   CallersResponse,
+  ConnectionPatchRequest,
+  ConnectionsResponse,
   CreatedKeyResponse,
   KeysResponse,
   KeyView,
@@ -11,11 +13,12 @@ import type {
   MyAppsResponse,
   NewAliasRequest,
   NewCallerRequest,
+  NewConnectionRequest,
   NoCallerResponse,
   UsageResponse,
   UsersResponse,
 } from "@gateway/admin-api/contract";
-import type { Caller, ModelAlias } from "@gateway/core";
+import type { Caller, Connection, ModelAlias } from "@gateway/core";
 import type { Session } from "./auth.js";
 
 export class ApiError extends Error {
@@ -88,6 +91,7 @@ export function createApi(baseUrl: string, session: Session) {
 
   const caller = (id: string) => `/callers/${encodeURIComponent(id)}`;
   const model = (id: string) => `/models/${encodeURIComponent(id)}`;
+  const connection = (id: string) => `/connections/${encodeURIComponent(id)}`;
   const keySource = (path: string): KeySource => ({
     list: () => request<KeysResponse>("GET", path),
     create: () => request<CreatedKeyResponse>("POST", path),
@@ -111,6 +115,13 @@ export function createApi(baseUrl: string, session: Session) {
       request<ModelAlias>("PATCH", model(id), patch),
     moveCallers: (from: string, to: string) =>
       request<MoveResponse>("POST", `${model(from)}/move`, { to }),
+    listConnections: () => request<ConnectionsResponse>("GET", "/connections"),
+    createConnection: (input: NewConnectionRequest) =>
+      request<Connection>("POST", "/connections", input),
+    replaceConnectionKey: (id: string, patch: ConnectionPatchRequest) =>
+      request<Connection>("PATCH", connection(id), patch),
+    removeConnection: (id: string) =>
+      request<Connection>("DELETE", connection(id)),
     listUsers: () => request<UsersResponse>("GET", "/users"),
     me: () => request<MeResponse>("GET", "/me"),
     myKeys: () => keySource("/me/keys"),

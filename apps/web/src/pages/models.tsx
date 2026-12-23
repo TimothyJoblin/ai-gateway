@@ -1,11 +1,18 @@
-import type { ModelAlias, Provider } from "@gateway/core";
+import type { Connection, ModelAlias } from "@gateway/core";
 import { MoveRight, Plus } from "lucide-react";
 import { useState } from "react";
 import type { Api } from "../api.js";
 import { AliasStatusBadge } from "../components/alias-status-badge.js";
 import { FormDialog } from "../components/dialog.js";
+import {
+  deployKeyLabel,
+  keyInUse,
+  savedKeyLabel,
+} from "../components/key-fields.js";
 import { PROVIDERS } from "../components/providers.js";
+import { UpstreamKeys } from "../components/upstream-keys.js";
 import type { Directory } from "../directory.js";
+import { AddModelDialog } from "./add-model.js";
 
 type Open =
   | { readonly type: "create" }
@@ -27,7 +34,7 @@ export function ModelsPage({
   readonly reload: () => Promise<void>;
 }) {
   const [open, setOpen] = useState<Open>();
-  const { models } = directory;
+  const { models, connections } = directory;
   const holders = (id: string) =>
     directory.callers.filter((c) => c.grants.some((g) => g === id)).length;
 
@@ -41,15 +48,17 @@ export function ModelsPage({
           onClick={() => setOpen({ type: "create" })}
         >
           <Plus size={16} aria-hidden="true" />
-          New alias
+          Add model
         </button>
       </header>
       <p className="lede">
-        Callers ask for an alias. You choose the model it points to.
+        Callers send a model name, called an alias. You choose the model and
+        upstream key behind it, so you can switch either without callers
+        changing their code.
       </p>
       {models.length === 0 && (
         <p className="empty">
-          No aliases yet. Add one, then grant it to callers.
+          No models yet. Add one, then grant it to callers.
         </p>
       )}
       {(["anthropic", "openai"] as const).map((provider) => {
@@ -72,6 +81,9 @@ export function ModelsPage({
                   </div>
                   <div className="route-meta">
                     <AliasStatusBadge alias={alias} />
+                    <span className="sub">
+                      Key: {keyInUse(alias, connections)}
+                    </span>
                     <span className="sub">{callers(holders(alias.id))}</span>
                   </div>
                   <div className="route-actions">
@@ -119,12 +131,27 @@ export function ModelsPage({
           </section>
         );
       })}
-      {open && (
+      <UpstreamKeys
+        api={api}
+        connections={connections}
+        models={models}
+        reload={reload}
+      />
+      {open?.type === "create" && (
+        <AddModelDialog
+          api={api}
+          connections={connections}
+          reload={reload}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
+      {open && open.type !== "create" && (
         <ModelDialog
           open={open}
           api={api}
           models={models}
-          count={open.type === "create" ? 0 : holders(open.alias.id)}
+          connections={connections}
+          count={holders(open.alias.id)}
           reload={reload}
           onClose={() => setOpen(undefined)}
         />
@@ -137,22 +164,24 @@ function ModelDialog({
   open,
   api,
   models,
+  connections,
   count,
   reload,
   onClose,
 }: {
-  readonly open: Open;
+  readonly open: Exclude<Open, { type: "create" }>;
   readonly api: Api;
   readonly models: readonly ModelAlias[];
+  readonly connections: readonly Connection[];
   readonly count: number;
   readonly reload: () => Promise<void>;
   readonly onClose: () => void;
 }) {
-  const [id, setId] = useState("");
-  const [provider, setProvider] = useState<Provider>("anthropic");
-  const [upstream, setUpstream] = useState(
-    open.type === "repoint" ? open.alias.upstreamModel : "",
-  );
+  const { alias } = open;
+  const [upstream, setUpstream] = useState(alias.upstreamModel);
+  // Empty stands for the deploy-time key.
+  const currentKey = alias.connectionId ?? "";
+  const [key, setKey] = useState<string>(currentKey);
   const [target, setTarget] = useState("");
 
   // A bulk move can fail partway, so the list reloads either way.
@@ -164,63 +193,6 @@ function ModelDialog({
     }
   };
 
-  const upstreamField = (
-    <label className="field">
-      Upstream model
-      <input
-        required
-        className="mono"
-        value={upstream}
-        onChange={(e) => setUpstream(e.target.value)}
-      />
-      <small>The provider's own model name, exactly as they spell it.</small>
-    </label>
-  );
-
-  if (open.type === "create") {
-    return (
-      <FormDialog
-        title="New alias"
-        submit="Create alias"
-        onClose={onClose}
-        onSubmit={() =>
-          change(() =>
-            api.createModel({ id, provider, upstreamModel: upstream }),
-          )
-        }
-      >
-        <label className="field">
-          Alias
-          <input
-            required
-            className="mono"
-            pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}"
-            value={id}
-            onChange={(e) => setId(e.target.value)}
-          />
-          <small>
-            What callers put in <code>model</code>. Letters, digits, dots,
-            dashes, underscores and colons.
-          </small>
-        </label>
-        <label className="field">
-          Provider
-          <select
-            value={provider}
-            onChange={(e) =>
-              setProvider(e.target.value === "openai" ? "openai" : "anthropic")
-            }
-          >
-            <option value="anthropic">Anthropic</option>
-            <option value="openai">OpenAI</option>
-          </select>
-        </label>
-        {upstreamField}
-      </FormDialog>
-    );
-  }
-
-  const { alias } = open;
   const others = models.filter(
     (m) =>
       m.id !== alias.id &&
@@ -259,16 +231,51 @@ function ModelDialog({
         <FormDialog
           title={`Repoint ${alias.id}`}
           submit="Repoint alias"
-          ready={upstream !== alias.upstreamModel}
+          ready={upstream !== alias.upstreamModel || key !== currentKey}
           onClose={onClose}
           onSubmit={() =>
-            change(() => api.updateModel(alias.id, { upstreamModel: upstream }))
+            change(() =>
+              api.updateModel(alias.id, {
+                upstreamModel: upstream,
+                ...(key === currentKey
+                  ? {}
+                  : { connectionId: key === "" ? null : key }),
+              }),
+            )
           }
         >
-          {upstreamField}
+          <label className="field">
+            Upstream model
+            <input
+              required
+              className="mono"
+              value={upstream}
+              onChange={(e) => setUpstream(e.target.value)}
+            />
+            <small>
+              The provider's own model name, exactly as they spell it.
+            </small>
+          </label>
+          <label className="field">
+            Upstream key
+            <select value={key} onChange={(e) => setKey(e.target.value)}>
+              {connections
+                .filter((c) => c.provider === alias.provider)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {savedKeyLabel(c)}
+                  </option>
+                ))}
+              <option value="">{deployKeyLabel(alias.provider)}</option>
+            </select>
+            <small>
+              Only {PROVIDERS[alias.provider].standard} keys, because callers
+              already speak that API.
+            </small>
+          </label>
           <p className="hint">
-            The next call from {callers(count)} uses the new model. They change
-            nothing on their side.
+            The next call from {callers(count)} uses this model and key. They
+            change nothing on their side.
           </p>
         </FormDialog>
       );
@@ -337,7 +344,7 @@ function ModelDialog({
         </FormDialog>
       );
     default: {
-      const _exhaustive: never = open;
+      const _exhaustive: never = open.type;
       return _exhaustive;
     }
   }
