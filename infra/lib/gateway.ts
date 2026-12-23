@@ -1,5 +1,6 @@
 import {
   ANTHROPIC_KEY_PARAM_ENV,
+  CONNECTION_KEY_PREFIX_ENV,
   OPENAI_KEY_PARAM_ENV,
   ORIGIN_SECRET_ARN_ENV,
   TABLE_ENV,
@@ -16,6 +17,7 @@ import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 import { AppFunction } from "./app-function.js";
+import { connectionKeys } from "./connection-keys.js";
 
 /** Names of SSM SecureString parameters. A provider without one is off. */
 export type ProviderKeyParams = {
@@ -47,8 +49,12 @@ export class Gateway extends Construct {
 
     for (const [tableId, table] of Object.entries(props.tables)) {
       handler.addEnvironment(TABLE_ENV[tableId as TableId], table.tableName);
-      table.grantReadWriteData(handler);
+      if (tableId === "connections") table.grantReadData(handler);
+      else table.grantReadWriteData(handler);
     }
+    const keys = connectionKeys(this);
+    handler.addEnvironment(CONNECTION_KEY_PREFIX_ENV, keys.prefix);
+    keys.grant(handler, "ssm:GetParameter");
     this.originSecret.grantRead(handler);
 
     const keyParams = [

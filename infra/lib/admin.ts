@@ -1,4 +1,8 @@
-import { TABLE_ENV, USER_POOL_ENV } from "@gateway/admin-api/contract";
+import {
+  CONNECTION_KEY_PREFIX_ENV,
+  TABLE_ENV,
+  USER_POOL_ENV,
+} from "@gateway/admin-api/contract";
 import type { TableId } from "@gateway/storage";
 import { Duration, Stack } from "aws-cdk-lib";
 import {
@@ -12,6 +16,7 @@ import type { Table } from "aws-cdk-lib/aws-dynamodb";
 import { Construct } from "constructs";
 import { AppFunction } from "./app-function.js";
 import type { Auth } from "./auth.js";
+import { connectionKeys } from "./connection-keys.js";
 
 export type AdminProps = {
   readonly tables: Readonly<Record<TableId, Table>>;
@@ -37,9 +42,14 @@ export class Admin extends Construct {
       handler.addEnvironment(TABLE_ENV[tableId as TableId], table.tableName);
     }
     tables.callers.grantReadWriteData(handler);
+    tables.connections.grantReadWriteData(handler);
     tables.keys.grantReadWriteData(handler);
     tables.models.grantReadWriteData(handler);
     tables.usage.grantReadData(handler);
+    // Write and remove only. No route ever needs to read an upstream key.
+    const keys = connectionKeys(this);
+    handler.addEnvironment(CONNECTION_KEY_PREFIX_ENV, keys.prefix);
+    keys.grant(handler, "ssm:PutParameter", "ssm:DeleteParameter");
     handler.addEnvironment(USER_POOL_ENV, auth.userPool.userPoolId);
     auth.userPool.grant(handler, "cognito-idp:ListUsers");
 
