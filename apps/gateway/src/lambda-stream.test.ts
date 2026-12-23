@@ -90,6 +90,7 @@ describe("streaming Lambda handler", () => {
         providers: {
           anthropic: { baseUrl: "http://fake", apiKey: FAKE_PROVIDER_KEY },
         },
+        connectionUpstream: async () => undefined,
         now: () => now,
         log: () => {},
         waitUntil,

@@ -13,7 +13,7 @@ const fakeUrl = "http://localhost:8788";
 const providers = fromEnv({
   ANTHROPIC_BASE_URL: fakeUrl,
   ANTHROPIC_API_KEY: FAKE_PROVIDER_KEY,
-  OPENAI_BASE_URL: fakeUrl,
+  OPENAI_BASE_URL: `${fakeUrl}/v1`,
   OPENAI_API_KEY: FAKE_PROVIDER_KEY,
   ...process.env,
 });
@@ -39,6 +39,8 @@ const store = createMemoryStore({
 const app = createGatewayApp({
   store,
   providers,
+  // The seed has no connections: every alias uses the keys above.
+  connectionUpstream: async () => undefined,
   now: () => new Date(),
   log: jsonLogger(),
   waitUntil: () => {},

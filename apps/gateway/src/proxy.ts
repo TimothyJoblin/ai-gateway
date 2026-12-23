@@ -1,5 +1,6 @@
 import {
   authorize,
+  type ConnectionId,
   checkKey,
   emptyUsage,
   type GatewayStore,
@@ -15,6 +16,7 @@ import type { Context } from "hono";
 import { gatewayKeyFrom } from "./auth.js";
 import {
   badRequest,
+  connectionUnavailable,
   denyError,
   errorResponse,
   type GatewayError,
@@ -26,12 +28,17 @@ import {
   type JsonObject,
   type ProviderConfig,
   providerSpecs,
+  type UpstreamConfig,
 } from "./providers.js";
 import { meterUsage } from "./stream.js";
 
 export type GatewayDeps = {
   readonly store: GatewayStore;
+  /** The keys named at deploy time, for aliases without a connection. */
   readonly providers: ProviderConfig;
+  readonly connectionUpstream: (
+    id: ConnectionId,
+  ) => Promise<UpstreamConfig | undefined>;
   readonly now: () => Date;
   readonly log: (line: GatewayLog) => void;
   readonly waitUntil: (done: Promise<void>) => void;
@@ -74,7 +81,6 @@ function upstreamHeaders(upstream: Response, extra: Headers): Headers {
 
 export function proxyHandler(deps: GatewayDeps, provider: Provider) {
   const spec = providerSpecs[provider];
-  const config = deps.providers[provider];
   const doFetch = deps.fetch ?? globalThis.fetch;
 
   return async (c: Context): Promise<Response> => {
@@ -179,8 +185,18 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
     }
 
     const logged = { ...who, upstreamModel: decision.upstreamModel };
+    const { connectionId } = decision;
+    const config =
+      connectionId === undefined
+        ? deps.providers[provider]
+        : await deps.connectionUpstream(connectionId);
     if (config === undefined) {
-      return fail(providerNotConfigured(provider), logged);
+      return fail(
+        connectionId === undefined
+          ? providerNotConfigured(provider)
+          : connectionUnavailable(),
+        logged,
+      );
     }
     const streaming = parsed.fields.stream === true;
 
@@ -202,14 +218,15 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
     let upstream: Response;
     try {
       upstream = await doFetch(
-        `${config.baseUrl.replace(/\/$/, "")}${spec.path}`,
-        {
-          method: "POST",
-          headers,
-          body,
-        },
+        `${config.baseUrl.replace(/\/$/, "")}${spec.upstreamPath}`,
+        // Following a redirect would hand `x-api-key` to another host.
+        { method: "POST", headers, body, redirect: "manual" },
       );
     } catch {
+      return fail(upstreamUnavailable(), logged);
+    }
+    if (upstream.status >= 300 && upstream.status < 400) {
+      await upstream.body?.cancel();
       return fail(upstreamUnavailable(), logged);
     }
 
@@ -230,7 +247,9 @@ export function proxyHandler(deps: GatewayDeps, provider: Provider) {
 
     if (!upstream.ok) {
       record(upstream.status, logged);
-      return new Response(upstream.body, {
+      // A provider's error may quote the key it was sent.
+      const reply = await upstream.text();
+      return new Response(reply.replaceAll(config.apiKey, "[redacted]"), {
         status: upstream.status,
         headers: upstreamHeaders(upstream, extra),
       });

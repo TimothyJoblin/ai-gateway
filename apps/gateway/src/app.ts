@@ -4,6 +4,7 @@ import { requireOriginSecret } from "./origin.js";
 import { providerSpecs, providers } from "./providers.js";
 import { type GatewayDeps, proxyHandler } from "./proxy.js";
 
+export { createConnectionUpstream } from "./connection-upstream.js";
 export { ORIGIN_SECRET_HEADER } from "./origin.js";
 export type { GatewayDeps } from "./proxy.js";
 

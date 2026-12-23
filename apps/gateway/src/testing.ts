@@ -4,6 +4,7 @@ import {
   aliasId,
   type Caller,
   callerId,
+  connectionId,
   hashApiKey,
   keyHash,
   type ModelAlias,
@@ -35,7 +36,13 @@ const claude = aliasId("claude-standard");
 const gpt = aliasId("gpt-standard");
 
 const base = {
-  grants: [claude, gpt, aliasId("claude-old")],
+  grants: [
+    claude,
+    gpt,
+    aliasId("claude-old"),
+    aliasId("claude-keyed"),
+    aliasId("gpt-keyed"),
+  ],
   limit: null,
   status: "active",
 } as const;
@@ -77,6 +84,20 @@ const aliases: ModelAlias[] = [
     status: "active",
   },
   {
+    id: aliasId("claude-keyed"),
+    provider: "anthropic",
+    upstreamModel: "claude-upstream-keyed",
+    connectionId: connectionId("work-claude"),
+    status: "active",
+  },
+  {
+    id: aliasId("gpt-keyed"),
+    provider: "openai",
+    upstreamModel: "gpt-upstream-keyed",
+    connectionId: connectionId("work-openai"),
+    status: "active",
+  },
+  {
     id: aliasId("claude-old"),
     provider: "anthropic",
     upstreamModel: "claude-upstream-old",
@@ -108,6 +129,7 @@ export function createHarness(
     chunkDelayMs?: number;
     failAddUsage?: boolean;
     providers?: GatewayDeps["providers"];
+    connectionUpstream?: GatewayDeps["connectionUpstream"];
     originSecret?: string;
   } = {},
 ) {
@@ -134,8 +156,9 @@ export function createHarness(
       : store,
     providers: options.providers ?? {
       anthropic: { baseUrl: upstreamUrl, apiKey: FAKE_PROVIDER_KEY },
-      openai: { baseUrl: upstreamUrl, apiKey: FAKE_PROVIDER_KEY },
+      openai: { baseUrl: `${upstreamUrl}/v1`, apiKey: FAKE_PROVIDER_KEY },
     },
+    connectionUpstream: options.connectionUpstream ?? (async () => undefined),
     ...(options.originSecret === undefined
       ? {}
       : { originSecret: options.originSecret }),
