@@ -11,7 +11,10 @@ export type ErrorType =
 export type JsonObject = Readonly<Record<string, unknown>>;
 
 export type ProviderSpec = {
+  /** The route this gateway serves. */
   readonly path: string;
+  /** Added to the upstream base URL, which follows the provider SDK's habit. */
+  readonly upstreamPath: string;
   readonly authHeaders: (key: string) => Readonly<Record<string, string>>;
   readonly forwardedHeaders: readonly string[];
   readonly errorBody: (
@@ -35,6 +38,7 @@ function withUsageInStream(body: JsonObject): JsonObject {
 export const providerSpecs: Readonly<Record<Provider, ProviderSpec>> = {
   anthropic: {
     path: "/v1/messages",
+    upstreamPath: "/v1/messages",
     authHeaders: (key) => ({ "x-api-key": key }),
     forwardedHeaders: ["anthropic-version", "anthropic-beta"],
     errorBody: (type, message) => ({ type: "error", error: { type, message } }),
@@ -42,6 +46,7 @@ export const providerSpecs: Readonly<Record<Provider, ProviderSpec>> = {
   },
   openai: {
     path: "/v1/chat/completions",
+    upstreamPath: "/chat/completions",
     authHeaders: (key) => ({ authorization: `Bearer ${key}` }),
     forwardedHeaders: [],
     errorBody: (type, message, code) => ({ error: { message, type, code } }),

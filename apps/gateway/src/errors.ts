@@ -64,6 +64,16 @@ export function providerNotConfigured(provider: Provider): GatewayError {
   };
 }
 
+export function connectionUnavailable(): GatewayError {
+  return {
+    status: 503,
+    type: "api_error",
+    code: "provider_not_configured",
+    message:
+      "The upstream key for this model is missing. Ask an admin to check it on the Models page",
+  };
+}
+
 export type DenyContext = {
   readonly model: string;
   readonly aliasProvider: Provider | undefined;

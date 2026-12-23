@@ -4,10 +4,14 @@ import {
   SecretsManagerClient,
 } from "@aws-sdk/client-secrets-manager";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
+import { DEFAULT_BASE_URLS } from "@gateway/core";
 import { createDocumentClient, createDynamoStore } from "@gateway/storage";
 import { createGatewayApp } from "./app.js";
+import { ssmKeyReader } from "./connection-keys.js";
+import { createConnectionUpstream } from "./connection-upstream.js";
 import {
   ANTHROPIC_KEY_PARAM_ENV,
+  CONNECTION_KEY_PREFIX_ENV,
   OPENAI_KEY_PARAM_ENV,
   ORIGIN_SECRET_ARN_ENV,
   TABLE_ENV,
@@ -50,8 +54,8 @@ async function readUpstream(
 // on the next call instead of caching a broken configuration.
 const [originSecret, anthropic, openai] = await Promise.all([
   readOriginSecret(required(ORIGIN_SECRET_ARN_ENV)),
-  readUpstream(ANTHROPIC_KEY_PARAM_ENV, "https://api.anthropic.com"),
-  readUpstream(OPENAI_KEY_PARAM_ENV, "https://api.openai.com"),
+  readUpstream(ANTHROPIC_KEY_PARAM_ENV, DEFAULT_BASE_URLS.anthropic),
+  readUpstream(OPENAI_KEY_PARAM_ENV, DEFAULT_BASE_URLS.openai),
 ]);
 
 const store = createDynamoStore({
@@ -65,6 +69,13 @@ const store = createDynamoStore({
   },
 });
 
+// Outside the handler, so the cache lasts as long as the instance.
+const connectionUpstream = createConnectionUpstream({
+  getConnection: store.getConnection,
+  readKey: ssmKeyReader(new SSMClient({}), required(CONNECTION_KEY_PREFIX_ENV)),
+  now: () => new Date(),
+});
+
 export const handler = createStreamingHandler((waitUntil) =>
   createGatewayApp({
     store,
@@ -72,6 +83,7 @@ export const handler = createStreamingHandler((waitUntil) =>
       ...(anthropic ? { anthropic } : {}),
       ...(openai ? { openai } : {}),
     },
+    connectionUpstream,
     originSecret,
     now: () => new Date(),
     log: jsonLogger(),
